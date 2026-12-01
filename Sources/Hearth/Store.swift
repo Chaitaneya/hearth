@@ -1,0 +1,85 @@
+import AppKit
+
+enum Rarity: String, Codable { case common, rare, legendary }
+
+struct Gift: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var seed: UInt64
+    var rarity: Rarity
+    var arrived: Date
+    var slot: Int
+    var sleptSeconds: Double
+    /// The real person this gift is from (nil = a note from Santa himself).
+    var sender: Sender? = nil
+}
+
+/// Tiny persistence layer on top of UserDefaults.
+@MainActor
+final class Store {
+    static let shared = Store()
+    private let d = UserDefaults.standard
+
+    var gifts: [Gift] {
+        get { (d.data(forKey: "gifts")).flatMap { try? JSONDecoder().decode([Gift].self, from: $0) } ?? [] }
+        set { d.set(try? JSONEncoder().encode(newValue), forKey: "gifts") }
+    }
+
+    func origin(_ key: String) -> CGPoint? {
+        guard let a = d.array(forKey: "pos.\(key)") as? [Double], a.count == 2 else { return nil }
+        return CGPoint(x: a[0], y: a[1])
+    }
+    func setOrigin(_ p: CGPoint, _ key: String) { d.set([Double(p.x), Double(p.y)], forKey: "pos.\(key)") }
+    func clearOrigins() { for k in ["fire", "tree", "cat"] { d.removeObject(forKey: "pos.\(k)") } }
+
+    private func flag(_ key: String, default def: Bool) -> Bool { d.object(forKey: key) == nil ? def : d.bool(forKey: key) }
+    var onTop: Bool { get { flag("onTop", default: true) } set { d.set(newValue, forKey: "onTop") } }
+    var sound: Bool { get { flag("sound", default: true) } set { d.set(newValue, forKey: "sound") } }
+    var calm: Bool { get { flag("calm", default: false) } set { d.set(newValue, forKey: "calm") } }
+    var hidden: Bool { get { flag("hidden", default: false) } set { d.set(newValue, forKey: "hidden") } }
+    var welcomed: Bool { get { flag("welcomed", default: false) } set { d.set(newValue, forKey: "welcomed") } }
+
+    var openedCount: Int { get { d.integer(forKey: "opened") } set { d.set(newValue, forKey: "opened") } }
+    var streak: Int { get { d.integer(forKey: "streak") } set { d.set(newValue, forKey: "streak") } }
+    var lastOpenDay: String? { get { d.string(forKey: "lastOpenDay") } set { d.set(newValue, forKey: "lastOpenDay") } }
+    var lastSleepAt: Date? { get { d.object(forKey: "lastSleepAt") as? Date } set { d.set(newValue, forKey: "lastSleepAt") } }
+    var quoteBag: [Int] { get { d.array(forKey: "quoteBag") as? [Int] ?? [] } set { d.set(newValue, forKey: "quoteBag") } }
+    var rareBag: [Int] { get { d.array(forKey: "rareBag") as? [Int] ?? [] } set { d.set(newValue, forKey: "rareBag") } }
+
+    private static let dayFmt: DateFormatter = { let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; return f }()
+
+    func recordOpen() {
+        openedCount += 1
+        let today = Store.dayFmt.string(from: Date())
+        guard today != lastOpenDay else { return }
+        let yesterday = Store.dayFmt.string(from: Date().addingTimeInterval(-86_400))
+        streak = (lastOpenDay == yesterday) ? streak + 1 : 1
+        lastOpenDay = today
+    }
+
+    func removeGift(_ id: UUID) { gifts.removeAll { $0.id == id } }
+    func addGift(_ g: Gift) { var all = gifts; all.append(g); gifts = all }
+}
+
+enum Holiday {
+    static func countdown(_ date: Date = Date()) -> String {
+        let cal = Calendar.current
+        let y = cal.component(.year, from: date)
+        let today = cal.startOfDay(for: date)
+        guard let xmas = cal.date(from: DateComponents(year: y, month: 12, day: 25)) else { return "" }
+        let days = cal.dateComponents([.day], from: today, to: xmas).day ?? 0
+        switch days {
+        case 1...: return days == 1 ? "1 day to Christmas" : "\(days) days to Christmas"
+        case 0: return "Merry Christmas!"
+        default: return "Happy holidays"
+        }
+    }
+
+    static func sleepText(_ s: Double) -> String {
+        if s >= 3600 {
+            let h = (s / 3600).rounded()
+            return h == 1 ? "about an hour" : "about \(Int(h)) hours"
+        }
+        let m = max(1, Int((s / 60).rounded()))
+        return m == 1 ? "a minute" : "\(m) minutes"
+    }
+}
