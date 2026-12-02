@@ -110,7 +110,10 @@ enum Quotes {
 
     static func note(for gift: Gift) -> Note {
         if let p = gift.sender {
-            return Note(title: gift.rarity == .rare ? "✦ A GOLDEN GIFT FROM" : "A GIFT FROM", text: p.wish, sender: p)
+            if let circle = p.circle {
+                return Note(title: "FROM \(circle.uppercased())", text: p.wish, sender: p)
+            }
+            return Note(title: gift.rarity == .rare ? "✦ A GOLDEN GIFT FROM A STRANGER" : "A GIFT FROM A STRANGER", text: p.wish, sender: p)
         }
         let s = Store.shared
         switch gift.rarity {

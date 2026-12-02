@@ -330,7 +330,8 @@ final class SenderCardView: NSView, GiftCardContent {
         }
         let wishH = h(wishAttr)
         let noteH = noteAttr.map(h) ?? 0
-        let hasChips = p.xURL != nil || p.instagramURL != nil
+        // Handles and "say hi" exist only for gifts from your circle; strangers stay anonymous.
+        let hasChips = p.showsHandles && (p.xURL != nil || p.instagramURL != nil)
         let H = 16 + 44 + 16 + 13 + 4 + wishH + (noteH > 0 ? 8 + noteH : 0) + (hasChips ? 14 + 28 : 0) + 16 + 1 + 8 + 26 + 10
         super.init(frame: CGRect(x: 0, y: 0, width: W, height: H))
         wantsLayer = true

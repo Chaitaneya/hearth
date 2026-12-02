@@ -63,7 +63,7 @@ enum ShareCard {
             ctx.restoreGState()
 
             // Note
-            let header = NSAttributedString(string: note.sender != nil ? "A STRANGER'S WISH, LEFT ON MY MAC" : headerText(gift), attributes: [
+            let header = NSAttributedString(string: note.sender.map { $0.circle != nil ? "A WISH FROM MY CIRCLE" : "A STRANGER'S WISH, LEFT ON MY MAC" } ?? headerText(gift), attributes: [
                 .font: NSFont.systemFont(ofSize: 25, weight: .bold), .kern: 5.5,
                 .foregroundColor: NSColor(hex: gift.rarity == .rare ? 0xf2cf62 : 0xe8a26a),
             ])

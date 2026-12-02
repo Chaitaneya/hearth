@@ -3,3 +3,4 @@ Hearth.app/
 .DS_Store
 *.xcodeproj/
 .swiftpm/
+dist/

@@ -10,6 +10,11 @@ struct Sender: Codable, Equatable {
     var note: String?
     /// Built-in sample people (before the backend exists). Their links are disabled.
     var demo: Bool = false
+    /// The circle this gift came from. Handles are only ever shown for circle gifts;
+    /// strangers in The Big Fire stay anonymous (first name, place, wish).
+    var circle: String? = nil
+
+    var showsHandles: Bool { circle != nil }
 
     static func clean(_ handle: String?) -> String? {
         guard let h = handle?.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "@")),
@@ -20,7 +25,10 @@ struct Sender: Codable, Equatable {
 
     var xURL: URL? { Sender.clean(x).flatMap { URL(string: "https://x.com/\($0)") } }
     var instagramURL: URL? { Sender.clean(instagram).flatMap { URL(string: "https://www.instagram.com/\($0)/") } }
-    var bestHandle: String? { Sender.clean(x).map { "@\($0)" } ?? Sender.clean(instagram).map { "@\($0)" } }
+    var bestHandle: String? {
+        guard showsHandles else { return nil }
+        return Sender.clean(x).map { "@\($0)" } ?? Sender.clean(instagram).map { "@\($0)" }
+    }
 }
 
 /// Where gifts come from. Today: a local file (written by the future backend
@@ -33,28 +41,29 @@ enum GiftPool {
     }
 
     static let demo: [Sender] = [
-        Sender(name: "Aarav", city: "Pune", x: "aarav_demo", wish: "that my grandmother's garden blooms again this spring",
+        Sender(name: "Aarav", city: "Pune", wish: "that my grandmother's garden blooms again this spring",
                note: "Hope your fire stays warm tonight.", demo: true),
-        Sender(name: "Lena", city: "Berlin", instagram: "lena.demo", wish: "to finally finish the novel I started in 2019",
+        Sender(name: "Lena", city: "Berlin", wish: "to finally finish the novel I started in 2019",
                note: "Whatever you're building, keep going.", demo: true),
-        Sender(name: "Kenji", city: "Osaka", x: "kenji_demo", wish: "a quiet morning with good coffee and zero notifications", demo: true),
-        Sender(name: "Maya", city: "Bengaluru", x: "maya_demo", instagram: "maya.demo", wish: "to land the design job I've been dreaming about",
+        Sender(name: "Kenji", city: "Osaka", wish: "a quiet morning with good coffee and zero notifications", demo: true),
+        Sender(name: "Maya", city: "Bengaluru", wish: "to land the design job I've been dreaming about",
                note: "Rooting for you, stranger.", demo: true),
-        Sender(name: "Sofia", city: "Lisbon", instagram: "sofia.demo", wish: "for my little brother's surgery to go well",
+        Sender(name: "Sofia", city: "Lisbon", wish: "for my little brother's surgery to go well",
                note: "Sending you a little luck too.", demo: true),
-        Sender(name: "Omar", city: "Cairo", x: "omar_demo", wish: "to see real snow for the first time", demo: true),
-        Sender(name: "Priya", city: "Toronto", instagram: "priya.demo", wish: "one long weekend with all my college friends again",
+        Sender(name: "Omar", city: "Cairo", wish: "to see real snow for the first time", demo: true),
+        Sender(name: "Priya", city: "Toronto", wish: "one long weekend with all my college friends again",
                note: "Call someone you miss today.", demo: true),
-        Sender(name: "Lucas", city: "São Paulo", x: "lucas_demo", wish: "to learn the piano before I turn 30", demo: true),
-        Sender(name: "Hana", city: "Seoul", instagram: "hana.demo", wish: "that everyone lonely this December finds someone to talk to",
+        Sender(name: "Lucas", city: "São Paulo", wish: "to learn the piano before I turn 30", demo: true),
+        Sender(name: "Hana", city: "Seoul", wish: "that everyone lonely this December finds someone to talk to",
                note: "You're not alone by the fire.", demo: true),
-        Sender(name: "Ethan", city: "Dublin", x: "ethan_demo", instagram: "ethan.demo", wish: "to ship my first app before New Year", demo: true),
+        Sender(name: "Ethan", city: "Dublin", wish: "to ship my first app before New Year", demo: true),
     ]
 
     static func people() -> [Sender] {
         if let data = try? Data(contentsOf: poolFile),
            let real = try? JSONDecoder().decode([Sender].self, from: data), !real.isEmpty {
-            return real
+            // Defence in depth: strangers never carry handles, even if the file says otherwise.
+            return real.map { var p = $0; if p.circle == nil { p.x = nil; p.instagram = nil }; return p }
         }
         return demo
     }

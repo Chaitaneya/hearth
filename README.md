@@ -25,9 +25,10 @@ little cozy corner on your desktop:
 - **A Christmas tree** with twinkling lights, baubles and a glowing star.
 - **Gifts that appear while your Mac sleeps.** Close the lid, wake it up, and Santa's sleigh flies
   across the top of your screen and drops presents under the tree.
-- **Every gift is a wish from a person**: their name, their city, what they're wishing for this
-  season, and their X / Instagram handle so you can say hi. Open one and you get a card you can
-  copy or save as a share-ready image.
+- **Every gift is a wish from a person**: their first name, their city and what they're wishing for
+  this season. Gifts from strangers stay anonymous. Gifts from your **circle** (friends or a team) also
+  show their X / Instagram handle so you can say hi. Open one and you get a card you can copy or save as
+  a share-ready image.
 
 It floats above your apps (or sits on the desktop only, your choice) and stays out of full-screen apps.
 Clicks pass straight through everywhere except the fireplace, the cat, the tree and the gifts.
@@ -42,7 +43,7 @@ Clicks pass straight through everywhere except the fireplace, the cat, the tree 
 | **Click the tree, again and again** | Shakes harder each time, the star spins, snow falls off the branches. At max, the tree hops and bursts confetti |
 | **Pick up the cat** | It dangles, then walks back to the fire when you let go |
 | **Sleep your Mac for a minute or more** | After you unlock, Santa flies over and drops a gift (two after 5+ hours of sleep) |
-| **Click a gift** | The lid pops off with confetti, and a card shows who it's from, their wish, and links to say hi |
+| **Click a gift** | The lid pops off with confetti, and a card shows who it's from and their wish (plus "say hi" links if it's from your circle) |
 
 Everything calms back down on its own a few seconds after you stop clicking.
 
@@ -59,20 +60,46 @@ Everything calms back down on its own a few seconds after you stop clicking.
 </p>
 
 - **Common gifts** come wrapped in all sorts of paper. Each one is a wish from a person.
+- **Strangers stay anonymous, friends get identity.** Gifts from The Big Fire (the public pool) show only
+  a first name, a city and the wish: no handles, no links. Handles and "say hi" appear only on gifts from
+  your own circle. This is deliberate: handles typed into a form can't be verified, and anonymous wishes
+  leave nothing worth spamming, impersonating or scraping.
 - **Rare golden gifts** glow and sparkle.
 - **Legendary gifts** are a letter from Santa himself, mentioning how long you slept.
-- **Copy card / Save image** renders a 1080×1350 portrait image (Instagram-ready) with the wish and
-  the sender's handle on it, so every share tags someone. Saved images go to `~/Pictures/Hearth`.
+- **Copy card / Save image** renders a 1080×1350 portrait image (Instagram-ready) with the wish on it
+  (and the sender's handle, for circle gifts). Saved images go to `~/Pictures/Hearth`.
 
 > **Status:** the backend that collects real people's wishes isn't built yet, so gifts currently
-> come from **10 built-in demo senders**. Their cards are marked "DEMO SENDER" and their social
-> buttons are disabled, so nothing links to a real person's account by accident. When the backend
-> lands, it drops real entries into `~/Library/Application Support/Hearth/pool.json` and the buttons
-> switch on automatically.
+> come from **10 built-in demo senders**, marked "DEMO SENDER". When the backend lands, it drops real
+> entries into `~/Library/Application Support/Hearth/pool.json`. The app strips handles from any entry
+> that isn't from a circle, even if the file contains them. The full v1 plan is in
+> [docs/v1-plan.md](docs/v1-plan.md).
 
 ## Install & run
 
-Requirements: macOS 14 or later, Swift 5.9+ (Xcode or just the Command Line Tools).
+Requirements: a Mac with Apple silicon (M1 or newer) and macOS 14 or later.
+
+### One-line install (recommended)
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Chaitaneya/hearth/main/scripts/install.sh | bash
+```
+
+This downloads the latest `Hearth.app` from GitHub Releases into `/Applications` (or `~/Applications`)
+and opens it. It's a short script; [read it first](scripts/install.sh) if you like. Hearth isn't
+notarized by Apple (it's a free, independent project), and installing with `curl` avoids the
+"can't verify the developer" prompt you'd get from a browser download.
+
+### Downloading it in a browser instead
+
+Grab `Hearth.zip` from the [latest release](https://github.com/Chaitaneya/hearth/releases/latest),
+unzip it and move `Hearth.app` to Applications. The first time you open it, macOS will warn that it
+can't verify the developer. Open **System Settings → Privacy & Security**, scroll down, and click
+**Open Anyway** next to the Hearth message. You only need to do this once.
+
+### Building from source
+
+Needs Swift 5.9+ (Xcode or just the Command Line Tools).
 
 ```bash
 git clone https://github.com/Chaitaneya/hearth.git
@@ -82,12 +109,12 @@ open Hearth.app
 ```
 
 `build.sh` compiles a release build, generates the app icon from the pixel art, writes the
-`Info.plist`, and ad-hoc signs `Hearth.app`.
+`Info.plist`, and ad-hoc signs `Hearth.app`. Apps you build yourself open without any warning.
 
-- To use **Launch at Login**, move `Hearth.app` to `/Applications` first.
-- If you download a built copy rather than building it yourself, macOS may say it can't verify the
-  developer. Right-click the app and choose **Open** (proper Developer ID signing + notarization is
-  on the roadmap).
+To publish a new version, run `scripts/release.sh` and upload `dist/Hearth.zip` to a new GitHub
+Release, keeping the asset name exactly `Hearth.zip`.
+
+To use **Launch at Login**, keep `Hearth.app` in your Applications folder.
 
 ### Turning it off
 
@@ -158,7 +185,6 @@ swift build -c release
       circle members each night, with a big **reveal on Dec 24**.
 - [ ] **The Big Fire**: anyone without a circle joins one public circle and swaps wishes with
       strangers around the world.
-- [ ] Developer ID signing + notarization, so downloads open without a warning.
 
 ---
 
