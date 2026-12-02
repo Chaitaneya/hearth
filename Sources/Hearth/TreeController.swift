@@ -7,6 +7,7 @@ final class TreeController {
     private let giftsLayer = CALayer()
     private let treeGroup = CALayer()
     private var jolly = 0
+    private var shakeDir: CGFloat = 1
     private var calmDown: DispatchWorkItem?
     private let starLayer = CALayer()
     private var lightLayers: [CALayer] = []
@@ -169,12 +170,27 @@ final class TreeController {
     /// off the branches, and at full jolly the star bursts and the tree hops.
     private func poke() {
         jolly = min(5, jolly + 1)
-        let A = CGFloat(jolly) * 3
+        // springy wobble: swings toward a random side, overshoots, and settles
+        shakeDir = Bool.random() ? 1 : -1
+        let A = (2 + CGFloat(jolly) * 1.6) * shakeDir
+        let steps = 14
         let shake = CAKeyframeAnimation(keyPath: "position.x")
-        shake.values = [0, A, -A, (A * 0.66 / 3).rounded() * 3, -(A * 0.33 / 3).rounded() * 3, 0]
+        shake.values = (0...steps).map { k -> CGFloat in
+            let t = CGFloat(k) / CGFloat(steps)
+            return k == steps ? 0 : A * exp(-4.2 * t) * sin(t * .pi * 5.2)
+        }
+        shake.calculationMode = .cubic
         shake.isAdditive = true
-        shake.duration = 0.45
+        shake.duration = 0.55 + Double(jolly) * 0.06
         treeGroup.add(shake, forKey: "shake")
+        // the tips rustle a little after the trunk moves
+        let rustle = CAKeyframeAnimation(keyPath: "transform.scale.y")
+        rustle.values = [0, 0.012 * CGFloat(jolly), -0.008 * CGFloat(jolly), 0.004 * CGFloat(jolly), 0]
+        rustle.calculationMode = .cubic
+        rustle.isAdditive = true
+        rustle.beginTime = CACurrentMediaTime() + 0.05
+        rustle.duration = 0.5
+        treeGroup.add(rustle, forKey: "rustle")
 
         let spin = CABasicAnimation(keyPath: "transform.rotation.y")
         spin.fromValue = 0
@@ -209,34 +225,67 @@ final class TreeController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.2, execute: w)
     }
 
-    /// Pixel snow shaken off the branches.
+    /// Snow shaken off the branches. Each flake starts from a random spot on the
+    /// branches at a slightly different moment, flutters side to side as it falls,
+    /// drifts the way the tree was shaken, lands under the tree, and melts away.
     private func snowfall(amount: Int) {
-        let e = CAEmitterLayer()
-        e.frame = CGRect(origin: .zero, size: TreeGeo.size)
-        e.emitterShape = .line
-        e.emitterPosition = P(TreeGeo.size.width / 2, 190)
-        e.emitterSize = CGSize(width: 150, height: 1)
-        e.zPosition = 15
-        e.beginTime = CACurrentMediaTime()
-        let c = CAEmitterCell()
-        c.contents = Pix.snow
-        c.magnificationFilter = CALayerContentsFilter.nearest.rawValue
-        c.birthRate = Float(60 * amount)
-        c.lifetime = 2.2
-        c.velocity = 10
-        c.velocityRange = 20
-        c.emissionLongitude = -.pi / 2
-        c.emissionRange = .pi / 3
-        c.yAcceleration = -90
-        c.xAcceleration = 4
-        c.scale = 3
-        c.scaleRange = 1
-        c.alphaSpeed = -0.35
-        c.color = NSColor.white.cgColor
-        e.emitterCells = [c]
-        view.root.addSublayer(e)
-        after(0.25) { e.birthRate = 0 }
-        after(2.6) { e.removeFromSuperlayer() }
+        var rng = Rand(UInt64(CACurrentMediaTime() * 1000) &+ UInt64(amount))
+        let count = 8 + amount * 7
+        let totalW = TreeGeo.tiers.reduce(0) { $0 + $1.hw }
+        for _ in 0..<count {
+            // pick a tier weighted by its width, then a point on its branches
+            var pick = rng.range(0, totalW)
+            var tier = TreeGeo.tiers[0]
+            for t in TreeGeo.tiers { if pick < t.hw { tier = t; break }; pick -= t.hw }
+            let py = rng.range(tier.base - 1, tier.base + tier.h * 0.55)
+            let half = TreeGeo.half(tier, at: py)
+            let px = TreeGeo.cx + rng.range(-half, half) * 0.95
+            let start = P(px.rounded() * PX, py.rounded() * PX)
+
+            let big = rng.unit() < 0.3
+            let l = L.image(big ? Pix.dot : Pix.snow, frame: CGRect(x: 0, y: 0, width: big ? 6 : 3, height: big ? 6 : 3))
+            l.position = start
+            l.opacity = 0
+            l.zPosition = 15
+
+            let groundY = rng.range(4, 18) * PX
+            let fall = max(30, start.y - groundY)
+            let fallTime = Double(0.55 + fall / 150) * Double(rng.range(0.9, 1.3)) * (big ? 0.85 : 1)
+            let drift = shakeDir * rng.range(4, 18)
+            let sway = rng.range(2.5, 7)
+            let phase = rng.range(0, 2 * .pi)
+            let freq = rng.range(1.2, 2.4)
+            let n = 12
+            let path = CGMutablePath()
+            for k in 0...n {
+                let u = CGFloat(k) / CGFloat(n)
+                let eased = u * u * 0.55 + u * 0.45          // starts slow, picks up speed
+                let x = start.x + drift * u + sway * sin(phase + u * .pi * 2 * freq) * min(1, u * 3)
+                let y = start.y - fall * eased
+                k == 0 ? path.move(to: P(x, y)) : path.addLine(to: P(x, y))
+            }
+            let land = path.currentPoint
+            l.position = land
+
+            let move = CAKeyframeAnimation(keyPath: "position")
+            move.path = path
+            move.calculationMode = .cubicPaced
+            move.duration = fallTime
+            let settle = 0.5 + Double(rng.range(0, 0.6))
+            let total = fallTime + settle
+            let op = CAKeyframeAnimation(keyPath: "opacity")
+            op.values = [0, 1, 1, 0]
+            op.keyTimes = [0, NSNumber(value: 0.08 * fallTime / total), NSNumber(value: fallTime / total), 1]
+            op.duration = total
+            let g = CAAnimationGroup()
+            g.animations = [move, op]
+            g.duration = total
+            g.beginTime = CACurrentMediaTime() + Double(rng.range(0, 0.45))
+            g.fillMode = .backwards
+            l.add(g, forKey: "snow")
+            view.root.addSublayer(l)
+            after(total + 0.6) { l.removeFromSuperlayer() }
+        }
     }
 
     func open(_ n: GiftNode) {

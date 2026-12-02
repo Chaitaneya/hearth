@@ -84,7 +84,7 @@ enum CatArt {
         c.draw(cone, outline: O) { x, y in
             let fx = CGFloat(x) + 0.5, fy = CGFloat(y) + 0.5
             // the folded-over flap is a touch darker so the fold reads
-            if fx < X - 5 && fy > Y + 9.5 { return Pix.shade(cone, x, y, darken(hatR, 0.1), hatR, hatD) }
+            if fx < X - 5 && fy > Y + 9.5 { return Pix.shade(cone, x, y, hatR, hatL, darken(hatR, 0.12)) }
             return Pix.shade(cone, x, y, hatR, hatL, hatD)
         }
         // crease where the tip folds over
