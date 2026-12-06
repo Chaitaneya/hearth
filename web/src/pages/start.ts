@@ -223,9 +223,9 @@ function askBudget() {
 function askGifts() {
   catSays('How many gifts does each person give?', 'Most circles pick one. Small teams sometimes like two or three.')
   const pick = choice('gifts', [
-    { value: 1, label: 'One', hint: 'Everyone gives one gift and gets one.' },
-    { value: 2, label: 'Two', hint: 'Two Secret Santas each. Two gifts to buy.' },
-    { value: 3, label: 'Three', hint: 'Three each. Best for close, small groups.' },
+    { value: 1, label: 'One', hint: 'Everyone gives one gift and gets one. Needs 3 or more people.' },
+    { value: 2, label: 'Two', hint: 'Two Secret Santas each, two gifts to buy. Needs 5 or more.' },
+    { value: 3, label: 'Three', hint: 'Three each. For close groups of 7 or more.' },
   ], draft.gifts)
   step([pick.el], 'Next', () => {
     draft.gifts = pick.get()

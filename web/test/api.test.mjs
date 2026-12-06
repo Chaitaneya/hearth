@@ -16,7 +16,7 @@ const ISSUER = fake.issuer
 // ── the Worker ──
 const worker = spawn('npx', ['wrangler', 'dev', '--port', String(WORKER_PORT), '--ip', '127.0.0.1',
   '--var', `SUPABASE_URL:http://127.0.0.1:${MOCK_PORT}`, '--var', `SUPABASE_SECRET_KEY:${SECRET}`,
-  '--show-interactive-dev-session=false'], {
+  '--show-interactive-dev-session=false', '--test-scheduled'], {
   env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' },
   stdio: ['ignore', 'pipe', 'pipe'],
 })
@@ -208,6 +208,132 @@ try {
   await check('organizer deletes the circle', async () => {
     eq((await (await send('DELETE', `/api/circles/${made.id}`, orgTok)).json()).deleted, true, 'deleted')
     await expectErr(await get(`/api/circles/${made.id}`, orgTok), 404, 'not_found')
+  })
+
+  // ───────── the draw and missions ─────────
+  const DANI = { sub: '00000000-0000-0000-0000-00000000000d' }
+  await psql([], `insert into auth.users values ('${DANI.sub}', 'dani@example.com');`)
+  const daniTok = await token({ email: 'dani@example.com', user_metadata: { full_name: 'Dani' } }, DANI)
+  await get('/api/me', daniTok)
+  let lit
+  await check('a circle of 3 with one gift each', async () => {
+    const r = await post('/api/circles', orgTok, { ...circle, name: 'Fireside', gifts: 1 }); eq(r.status, 201, 'status')
+    lit = await r.json()
+    for (const [tok, name] of [[orgTok, 'Olivia'], [riyaTok, 'Riya'], [daniTok, 'Dani']]) {
+      eq((await post(`/api/invite/${lit.invite_code}/join`, tok, { display_name: name, wish: `${name}'s wish` })).status, 200, 'join')
+    }
+  })
+  await check('only the organizer lights the fire', async () =>
+    expectErr(await post(`/api/circles/${lit.id}/draw`, riyaTok), 403, 'not_organizer'))
+  await check('light the fire: names are drawn', async () => {
+    const r = await post(`/api/circles/${lit.id}/draw`, orgTok); eq(r.status, 200, 'status'); eq((await r.json()).status, 'drawn', 'status')
+  })
+  await check('everyone gets one mission, never themselves, and nobody is picked twice', async () => {
+    const giftees = []
+    for (const [tok, name] of [[orgTok, 'Olivia'], [riyaTok, 'Riya'], [daniTok, 'Dani']]) {
+      const b = await (await get('/api/missions', tok)).json()
+      const c = b.find((x) => x.circle.id === lit.id)
+      eq(c.missions.length, 1, `${name}'s missions`)
+      const g = c.missions[0].giftee
+      if (g.name === name) throw new Error(`${name} got themselves`)
+      giftees.push(g.name)
+    }
+    eq(new Set(giftees).size, 3, 'everyone is somebody\'s giftee')
+  })
+  await check('a mission shows the wish, never who your Santa is', async () => {
+    const b = await (await get('/api/missions', riyaTok)).json()
+    const m = b.find((x) => x.circle.id === lit.id).missions[0]
+    eq(m.giftee.wish, `${m.giftee.name}'s wish`, 'wish')
+    if (JSON.stringify(b).includes('santa')) throw new Error('santa leaked')
+  })
+  await check('the organizer sees how many opened, not who has whom', async () => {
+    eq((await post(`/api/missions/${lit.id}/open`, riyaTok, { loop: 1 })).status, 200, 'open')
+    const b = await (await get(`/api/circles/${lit.id}`, orgTok)).json()
+    eq([b.opened, b.can_redraw], [1, false], 'counts')
+    if (JSON.stringify(b).includes('giftee')) throw new Error('assignments leaked')
+  })
+  await check('no drawing again once someone opened their mission', async () =>
+    expectErr(await post(`/api/circles/${lit.id}/draw`, orgTok, { redraw: true }), 400, 'mission_opened'))
+  await check('draw day: the 5-minute timer draws circles that are due', async () => {
+    const r = await post('/api/circles', orgTok, { ...circle, name: 'Timer', gifts: 1 }); const c = await r.json()
+    for (const [tok, name] of [[riyaTok, 'Riya'], [samTok, 'Sam']]) {
+      eq((await post(`/api/invite/${c.invite_code}/join`, tok, { display_name: name })).status, 200, 'join')
+    }
+    await psql([], `update hearth.circles set draw_at = now() - interval '1 minute' where id = '${c.id}';`)
+    eq((await fetch(`${API}/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*`)).status, 200, 'timer ran')
+    for (let i = 0; i < 20; i++) {
+      const b = await (await get(`/api/circles/${c.id}`, orgTok)).json()
+      if (b.circle.status === 'drawn') return
+      await new Promise((ok) => setTimeout(ok, 250))
+    }
+    throw new Error('not drawn by the timer')
+  })
+
+  // ───────── deeper: 2 gifts each, bad input, people outside, names ─────────
+  const more = [['e', 'Esha'], ['f', 'Farid']]
+  const toks = {}
+  for (const [k, name] of more) {
+    const sub = `00000000-0000-0000-0000-00000000000${k}`
+    await psql([], `insert into auth.users values ('${sub}', '${k}@example.com');`)
+    toks[name] = await token({ email: `${k}@example.com`, user_metadata: { full_name: name } }, { sub })
+    await get('/api/me', toks[name])
+  }
+  const five = [['Olivia', orgTok], ['Riya', riyaTok], ['Dani', daniTok], ['Esha', toks.Esha], ['Farid', toks.Farid]]
+  let pair
+  await check('2 gifts each: 4 people can\'t draw yet', async () => {
+    pair = await (await post('/api/circles', orgTok, { ...circle, name: 'Pairs', gifts: 2 })).json()
+    for (const [name, tok] of five.slice(0, 4)) await post(`/api/invite/${pair.invite_code}/join`, tok, { display_name: name, wish: `${name}'s wish` })
+    const b = await (await get(`/api/circles/${pair.id}`, orgTok)).json()
+    eq(b.min_people, 5, 'min people')
+    await expectErr(await post(`/api/circles/${pair.id}/draw`, orgTok), 400, 'not_enough_people')
+  })
+  await check('two people can\'t share a name in a circle', async () =>
+    expectErr(await post(`/api/invite/${pair.invite_code}/join`, toks.Farid, { display_name: 'riya' }), 400, 'name_taken'))
+  await check('2 gifts each with 5 people: 2 different giftees each, no swaps, nobody picked more than twice', async () => {
+    await post(`/api/invite/${pair.invite_code}/join`, toks.Farid, { display_name: 'Farid' })
+    eq((await post(`/api/circles/${pair.id}/draw`, orgTok)).status, 200, 'draw')
+    const gives = {}
+    const got = {}
+    for (const [name, tok] of five) {
+      const m = (await (await get('/api/missions', tok)).json()).find((x) => x.circle.id === pair.id).missions
+      eq(m.length, 2, `${name}'s missions`)
+      const names = m.map((x) => x.giftee.name)
+      if (names.includes(name) || names[0] === names[1]) throw new Error(`${name} got ${names}`)
+      gives[name] = names
+      for (const n of names) got[n] = (got[n] ?? 0) + 1
+    }
+    for (const [a, list] of Object.entries(gives)) for (const b of list) if (gives[b].includes(a)) throw new Error(`${a} and ${b} have each other`)
+    eq(Object.values(got).sort(), [2, 2, 2, 2, 2], 'everyone gets exactly 2 gifts')
+  })
+  await check('nobody joins after the draw; the invite still shows it\'s drawn', async () => {
+    await expectErr(await post(`/api/invite/${pair.invite_code}/join`, samTok, { display_name: 'Sam' }), 400, 'circle_drawn')
+    eq((await (await get(`/api/invite/${pair.invite_code}`)).json()).status, 'drawn', 'preview status')
+  })
+  await check('settings are locked after the draw', async () =>
+    expectErr(await post(`/api/circles/${pair.id}/settings`, orgTok, { ...circle, name: 'Pairs', gifts: 1 }), 400, 'circle_drawn'))
+  await check('draw again works while nobody has opened, and stays valid', async () => {
+    eq((await post(`/api/circles/${pair.id}/draw`, orgTok, { redraw: true })).status, 200, 'redraw')
+    const m = (await (await get('/api/missions', riyaTok)).json()).find((x) => x.circle.id === pair.id).missions
+    eq(m.length, 2, 'still 2 missions')
+  })
+  await check('bad input to the draw and missions is refused clearly', async () => {
+    await expectErr(await post('/api/circles/not-a-circle/draw', orgTok), 404, 'not_found')
+    await expectErr(await post(`/api/circles/${pair.id}/draw`, orgTok, { redraw: 'yes' }), 400, 'bad_redraw')
+    for (const loop of [0, 4, '1', 1.5]) await expectErr(await post(`/api/missions/${pair.id}/open`, riyaTok, { loop }), 400, 'bad_loop')
+    await expectErr(await post(`/api/missions/${pair.id}/open`, samTok, { loop: 1 }), 404, 'not_found')
+    const r = await fetch(`${API}/api/circles/${pair.id}/draw`, { method: 'POST', headers: { authorization: `Bearer ${orgTok}`, 'content-type': 'text/plain' }, body: '{}' })
+    eq(r.status, 415, 'json only')
+  })
+  await check('missions need sign-in; someone in no drawn circle gets an empty list', async () => {
+    await expectErr(await get('/api/missions'), 401, 'signed_out')
+    const sub = '00000000-0000-0000-0000-00000000001a'
+    await psql([], `insert into auth.users values ('${sub}', 'gus@example.com');`)
+    const gus = await token({ email: 'gus@example.com', user_metadata: { full_name: 'Gus' } }, { sub })
+    await get('/api/me', gus)
+    eq(await (await get('/api/missions', gus)).json(), [], 'empty')
+  })
+  await check('the timer with nothing due is quiet', async () => {
+    eq((await fetch(`${API}/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*`)).status, 200, 'timer ran')
   })
 } finally {
   worker.kill('SIGTERM')

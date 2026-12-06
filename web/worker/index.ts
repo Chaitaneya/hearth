@@ -1,6 +1,7 @@
 import { verifyUser } from './auth'
 import {
-  createCircle, deleteCircle, joinCircle, leaveCircle, myCircle, newInvite, previewInvite, removeMember, updateCircle,
+  createCircle, deleteCircle, drawNow, joinCircle, leaveCircle, myCircle, myMissions, newInvite, openMission, previewInvite,
+  removeMember, updateCircle,
 } from './circles'
 import { rpc } from './db'
 import { config, type Config, type Env } from './env'
@@ -20,8 +21,11 @@ const routes: [method: string, path: string, handler: Handler][] = [
   ['POST', '/api/circles/:id/new-invite', newInvite],
   ['POST', '/api/circles/:id/remove', removeMember],
   ['DELETE', '/api/circles/:id', deleteCircle],
+  ['POST', '/api/circles/:id/draw', drawNow],
   ['GET', '/api/invite/:code', previewInvite],
   ['POST', '/api/invite/:code/join', joinCircle],
+  ['GET', '/api/missions', myMissions],
+  ['POST', '/api/missions/:id/open', openMission],
 ]
 const table = routes.map(([method, path, handler]) => ({
   method,
@@ -65,6 +69,20 @@ export default {
       console.error('unhandled', req.method, url.pathname, e)
       return fail(500, 'cat_knocked_something_over')
     }
+  },
+
+  /**
+   * Every 5 minutes (wrangler.toml): draw the circles whose draw time has come. The draw itself runs in the
+   * database, so this costs the Worker almost nothing. It also keeps the free database from falling asleep.
+   */
+  async scheduled(_event, env, ctx) {
+    const cfg = config(env)
+    if (!cfg) return
+    ctx.waitUntil(
+      rpc<{ drawn: number; waiting: number }>(cfg, 'api_draw_due')
+        .then((r) => { if (r.drawn || r.waiting) console.log('draw day', r) })
+        .catch((e) => console.error('draw day failed', e)),
+    )
   },
 } satisfies ExportedHandler<Env>
 

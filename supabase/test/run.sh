@@ -26,3 +26,8 @@ for t in "$here"/*.test.sql; do
   echo "test     $(basename "$t")"
   run -f "$t"
 done
+for r in "$here"/*.sh; do
+  [[ "$(basename "$r")" == run.sh ]] && continue
+  echo "race     $(basename "$r")"
+  PGHOST="$tmp" PGPORT=$port bash "$r"
+done

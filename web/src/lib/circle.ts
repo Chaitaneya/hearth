@@ -10,6 +10,7 @@ export interface CircleCard {
   gifts: number
   exchange_at: string
   draw_at: string
+  drawn_at?: string | null
   timezone: string
   budget_amount: number | null
   budget_currency: string | null
@@ -38,7 +39,12 @@ export interface CircleView {
   invite_code: string
   organizer: boolean
   me: Answers | null
+  draw_waiting: string | null
+  min_people: number
   people?: Person[]
+  /** Organizer only, after the draw: how many have opened their mission, and whether names can be drawn again. */
+  opened?: number
+  can_redraw?: boolean
 }
 
 /** Settings as the API takes them (start and change). */

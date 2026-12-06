@@ -659,3 +659,38 @@ body[data-ch='2'] .display, body[data-ch='3'] .display { color: #ffe3b0; text-sh
 .person__wish--yes { color: #1f5a33; font-weight: 600; }
 
 .bubble .row .btn { margin: var(--b); }
+
+/* ───────── /mission ───────── */
+
+.mission--page { width: auto; margin: 10px var(--b) 14px; }
+.mission--page .mission__name { font-size: clamp(40px, 12vw, 64px); overflow-wrap: anywhere; }
+.mission__links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 12px 0 0 !important; font: 400 19px/1.2 var(--pixel); }
+.mission--pop { animation: pop 0.5s steps(5); }
+@keyframes pop { from { transform: scale(0.6) rotate(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.wrapped { margin: 10px 0 14px; }
+.gift-btn {
+  display: flex; align-items: center; gap: 16px; width: 100%;
+  padding: 16px 18px; border: 0; cursor: pointer; text-align: left;
+  background: #fff3dc; color: var(--ink); font: 400 26px/1.1 var(--pixel);
+  box-shadow: 0 0 0 3px var(--ink), 4px 4px 0 3px rgb(59 42 32 / 0.2);
+}
+.gift-btn:hover { background: #ffe9c2; }
+.gift-btn:hover .gift-btn__box { animation: wiggle 0.5s steps(4) infinite; }
+.gift-btn[disabled] { opacity: 0.6; cursor: default; }
+/* a pixel present: red box, gold ribbon and bow */
+.gift-btn__box {
+  flex: none; width: 48px; height: 44px; position: relative;
+  background:
+    linear-gradient(var(--gold), var(--gold)) center / 8px 100% no-repeat,
+    linear-gradient(var(--gold), var(--gold)) 0 12px / 100% 6px no-repeat,
+    var(--hat);
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.gift-btn__box::before, .gift-btn__box::after {
+  content: ''; position: absolute; top: -12px; width: 14px; height: 10px; background: var(--gold); box-shadow: 0 0 0 3px var(--ink);
+}
+.gift-btn__box::before { left: 8px; }
+.gift-btn__box::after { right: 8px; }
+@keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
+@media (prefers-reduced-motion: reduce) { .mission--pop, .gift-btn:hover .gift-btn__box { animation: none; } }

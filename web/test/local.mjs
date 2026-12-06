@@ -10,11 +10,15 @@ const people = [
   { sub: '00000000-0000-0000-0000-0000000000a1', email: 'olivia@example.com', name: 'Olivia' },
   { sub: '00000000-0000-0000-0000-0000000000b2', email: 'riya@example.com', name: 'Riya Sharma' },
   { sub: '00000000-0000-0000-0000-0000000000c3', email: 'arjun@example.com', name: 'Arjun' },
+  { sub: '00000000-0000-0000-0000-0000000000d4', email: 'dani@example.com', name: 'Dani' },
+  { sub: '00000000-0000-0000-0000-0000000000e5', email: 'esha@example.com', name: 'Esha' },
+  { sub: '00000000-0000-0000-0000-0000000000f6', email: 'farid@example.com', name: 'Farid' },
 ]
 await psql([], `insert into auth.users values ${people.map((p) => `('${p.sub}', '${p.email}')`).join(', ')} on conflict do nothing;`)
 
 console.log('\nSign in by pasting one of these in the browser console on http://localhost:8790, then reload:\n')
 const now = Math.floor(Date.now() / 1000)
+const sessions = {}
 for (const p of people) {
   const meta = { full_name: p.name }
   const access = await fake.token({ email: p.email, user_metadata: meta }, { sub: p.sub, exp: '12h' })
@@ -23,7 +27,10 @@ for (const p of people) {
     user: { id: p.sub, aud: 'authenticated', role: 'authenticated', email: p.email, user_metadata: meta, app_metadata: { provider: 'google' }, created_at: new Date().toISOString() },
   }
   console.log(`SESSION ${p.name.split(' ')[0]}: localStorage.setItem('hearth-auth', ${JSON.stringify(JSON.stringify(session))})`)
+  sessions[p.name.split(' ')[0]] = session
 }
+// For scripted browser checks: every session in one line.
+console.log(`SESSIONS ${JSON.stringify(sessions)}`)
 
 const worker = spawn('npx', ['wrangler', 'dev', '--port', '8790',
   '--var', `SUPABASE_URL:http://127.0.0.1:54410`, '--var', `SUPABASE_SECRET_KEY:${SECRET}`,

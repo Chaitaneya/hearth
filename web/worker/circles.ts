@@ -171,3 +171,27 @@ export async function deleteCircle(req: Request, cfg: Config, id: string) {
   const user = await verifyUser(req, cfg)
   return json(await rpc(cfg, 'api_delete_circle', { p_uid: user.id, p_circle: circleId(id) }))
 }
+
+// ───────── the draw and missions ─────────
+
+/** The organizer lights the fire early, or (while nobody has opened their mission) draws again. */
+export async function drawNow(req: Request, cfg: Config, id: string) {
+  const user = await verifyUser(req, cfg)
+  const b = await readJson(req)
+  if (b.redraw !== undefined && typeof b.redraw !== 'boolean') throw new HttpError(400, 'bad_redraw')
+  return json(await rpc(cfg, 'api_draw_now', { p_uid: user.id, p_circle: circleId(id), p_redraw: b.redraw === true }))
+}
+
+/** Your giftee(s) in every circle that has drawn names. Only ever your own. */
+export async function myMissions(req: Request, cfg: Config) {
+  const user = await verifyUser(req, cfg)
+  return json(await rpc(cfg, 'api_my_missions', { p_uid: user.id }))
+}
+
+export async function openMission(req: Request, cfg: Config, id: string) {
+  const user = await verifyUser(req, cfg)
+  const b = await readJson(req)
+  const loop = b.loop ?? 1
+  if (typeof loop !== 'number' || !Number.isInteger(loop) || loop < 1 || loop > 3) throw new HttpError(400, 'bad_loop')
+  return json(await rpc(cfg, 'api_open_mission', { p_uid: user.id, p_circle: circleId(id), p_loop: loop }))
+}

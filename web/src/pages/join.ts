@@ -183,7 +183,7 @@ function form(c: CircleCard, me: Answers | null, myName: string, organizer: bool
       msg.replaceChildren()
       const where: Record<string, HTMLElement> = {
         wish_has_link: wish, wish_has_contact: wish, unknown_shop: wishlist, bad_wishlist: wishlist,
-        bad_linkedin: linkedin, bad_x: x, bad_instagram: insta, display_name_required: name,
+        bad_linkedin: linkedin, bad_x: x, bad_instagram: insta, display_name_required: name, name_taken: name,
       }
       const field_ = e.code === 'please_rephrase' ? ({ wish, display_name: name } as Record<string, HTMLElement>)[String(e.extra.field)] : where[e.code]
       if (field_) {
@@ -207,7 +207,7 @@ function shown(c: CircleCard, me: Answers, organizer: boolean, justJoined = fals
   const drawn = c.status !== 'open'
   document.querySelector('.invite')?.replaceWith(inviteCard(c, organizer))
   catSays(justJoined ? 'You’re in!' : 'You’re all set.', drawn
-    ? 'Names have been drawn. Open Hearth on your Mac to see who you’re gifting.'
+    ? 'Names have been drawn. Open your mission to see who you’re gifting.'
     : `On ${when(c.draw_at, c.timezone)}, Santa’s sleigh tells you who you’re gifting. Until then, you can change your answers.`)
 
   const copy = async () => {
@@ -243,7 +243,9 @@ function shown(c: CircleCard, me: Answers, organizer: boolean, justJoined = fals
         ...me.likes.map((l) => h('span', { class: 'tag tag--yes' }, `✓ ${l}`)),
         ...me.dislikes.map((l) => h('span', { class: 'tag tag--no' }, `✗ ${l}`))) : null),
     h('div', { class: 'row' },
-      drawn ? null : h('button', { class: 'btn btn--paper', type: 'button', onclick: () => form(c, me, me.display_name, organizer) }, 'Edit my answers'),
+      drawn
+        ? h('a', { class: 'btn', href: '/mission' }, 'Open my mission')
+        : h('button', { class: 'btn btn--paper', type: 'button', onclick: () => form(c, me, me.display_name, organizer) }, 'Edit my answers'),
       calendarLink(c),
       organizer ? h('a', { class: 'btn btn--paper', href: `/manage/${c.id}` }, 'Manage circle') : null),
     h('h2', { class: 'sub' }, 'Get the sleigh on your Mac'),

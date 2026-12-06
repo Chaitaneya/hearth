@@ -82,6 +82,7 @@ export function sayError(e: unknown): string {
     case 'circle_drawn': return 'Names have already been drawn in this circle, so that can’t change now.'
     case 'circle_full': return 'This circle is full (2,000 people).'
     case 'display_name_required': return 'Type a name so your Santa knows who you are.'
+    case 'name_taken': return 'Someone in this circle already uses that name. Add your last name or an initial, so your Santa can tell you apart.'
     case 'too_many_chips': return 'Up to 3 in each list.'
     case 'bad_chip': return 'Keep each one short (up to 24 letters).'
     case 'please_rephrase': return 'The elves can’t pass that wording. Could you say it another way?'
@@ -98,6 +99,11 @@ export function sayError(e: unknown): string {
     case 'organizer_cannot_leave': return 'You started this circle, so you can’t leave it. You can delete it instead.'
     case 'not_found': return 'Couldn’t find that circle. It may have been deleted.'
     case 'bad_member': return 'Couldn’t find that person in the circle.'
+    // the draw
+    case 'not_enough_people': return 'Not enough people yet. Everyone needs someone to gift who isn’t gifting them back.'
+    case 'already_drawn': return 'Names have already been drawn in this circle.'
+    case 'mission_opened': return 'Someone has already opened their mission, so names can’t be drawn again.'
+    case 'draw_failed': return 'The sleigh couldn’t draw names just now. Try again in a minute.'
     default: return 'Something went wrong on our side. Try again in a minute.'
   }
 }

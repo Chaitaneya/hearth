@@ -71,6 +71,42 @@ function render() {
     sections.push(h('h2', { class: 'sub' }, 'Invite link'), shareBox(c, code), h('div', { class: 'row' }, fresh))
   }
 
+  // the draw
+  const need = Math.max(0, view.min_people - people.length)
+  if (open) {
+    const light = h('button', { class: 'btn', type: 'button' }, 'Light the fire now')
+    light.addEventListener('click', () => confirmInline(light, 'Draw names now? Nobody can join after.', 'Yes, draw names', async () => {
+      await call(`/circles/${c.id}/draw`, { body: {} })
+      toast('Names are drawn! Everyone’s mission is waiting.')
+      await reload()
+    }))
+    sections.push(
+      h('h2', { class: 'sub' }, 'Drawing names'),
+      need
+        ? h('p', { class: 'note' }, `With ${c.gifts} gift${c.gifts > 1 ? 's' : ''} each, names can be drawn once ${view.min_people} people are in. ${need} more to go.`)
+        : h('p', { class: 'note' }, `The sleigh draws names by itself on ${when(c.draw_at, c.timezone)}. Everyone who’s in by then is in the draw. Or light the fire early:`),
+      view.draw_waiting === 'not_enough_people' && need
+        ? h('p', { class: 'say' }, `The draw time has passed, but there aren’t enough people yet. It draws as soon as ${view.min_people} are in.`)
+        : view.draw_waiting === 'draw_failed'
+          ? h('p', { class: 'say' }, 'The sleigh had trouble drawing names. It tries again every few minutes, or you can light the fire below.')
+          : null,
+      need ? null : h('div', { class: 'row' }, light),
+    )
+  } else {
+    const again = view.can_redraw ? h('button', { class: 'btn btn--link', type: 'button' }, 'Draw again') : null
+    again?.addEventListener('click', () => confirmInline(again, 'Draw everyone’s names again?', 'Draw again', async () => {
+      await call(`/circles/${c.id}/draw`, { body: { redraw: true } })
+      toast('Drawn again.')
+      await reload()
+    }))
+    sections.push(
+      h('h2', { class: 'sub' }, 'Names are drawn'),
+      h('p', { class: 'note' }, `${view.opened ?? 0} of ${people.length} ${people.length === 1 ? 'person has' : 'people have'} opened their mission.`),
+      h('div', { class: 'row' }, h('a', { class: 'btn btn--paper', href: '/mission' }, 'See my mission'), again),
+      again ? h('p', { class: 'hint' }, 'You can draw again until someone opens their mission.') : null,
+    )
+  }
+
   // who's in
   const remind = waiting && open
     ? h('button', {
@@ -94,7 +130,7 @@ function render() {
     h('h2', { class: 'sub' }, 'Details'),
     h('dl', { class: 'sum' },
       row('Exchange', when(c.exchange_at, c.timezone)),
-      row('Names drawn', when(c.draw_at, c.timezone)),
+      row('Names drawn', when(c.drawn_at ?? c.draw_at, c.timezone)),
       row('Time zone', c.timezone.replace(/_/g, ' ')),
       row('Budget', money(c.budget_amount, c.budget_currency)),
       row('Gifts each', String(c.gifts)),
