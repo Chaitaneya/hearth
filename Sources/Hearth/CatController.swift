@@ -9,6 +9,7 @@ final class CatController: NSObject {
         let sitBlink = CatArt.sit(eyes: .closed)
         let sitHappy = CatArt.sit(eyes: .happy)
         let sitSleepy = CatArt.sit(eyes: .sleepy)
+        let sitGrumpy = CatArt.sit(eyes: .grumpy)
         let tail = CatArt.sitTail()
         let walk = (0..<6).map { CatArt.walk($0, of: 6, run: false) }
         let run = (0..<6).map { CatArt.walk($0, of: 6, run: true) }
@@ -38,6 +39,25 @@ final class CatController: NSObject {
     private var walkStart: CFTimeInterval = 0, walkDur: CFTimeInterval = 1
     private var pending: DispatchWorkItem?
     private var petCount = 0
+    private var arriveAction: (() -> Void)?
+
+    // MARK: Mood
+    /// How bothered she is (0…10). Being dragged around, made to get up again and again, petted nonstop or
+    /// startled adds up; it fades while she's left alone (faster while she sleeps).
+    private(set) var annoyance: Double = 0
+    private var moodTimer: Timer?
+    private var rampaging = false
+    var isGrumpy: Bool { annoyance >= 4 }
+    /// She just got grumpy (time to warn you).
+    var onGrumpy: (() -> Void)?
+    /// She's fed up: go knock a snowman over? Returns false if there's no snowman to take it out on.
+    var onRampage: (() -> Bool)?
+
+    private static let angerImage: CGImage = {
+        var c = Canvas(7, 7)
+        c.pattern([".R...R.", "RR...RR", ".......", ".......", ".......", "RR...RR", ".R...R."], at: 0, 0, ["R": rgb(0xE5383B)])
+        return c.image()
+    }()
 
     /// Where the cat should go (window origin) and where the fire's centre is.
     var target: (() -> CGPoint)?
@@ -102,9 +122,11 @@ final class CatController: NSObject {
             switch eyes {
             case .happy: body.contents = s.sitHappy
             case .sleepy: body.contents = s.sitSleepy
-            default: body.contents = s.sitOpen
+            case .grumpy: body.contents = s.sitGrumpy
+            default: body.contents = isGrumpy ? s.sitGrumpy : s.sitOpen
             }
         }
+        if isGrumpy && (eyes == .open || eyes == .grumpy) { anger(loop: true); return }
         if blink && eyes == .open {
             let b = CAKeyframeAnimation(keyPath: "contents")
             b.values = [s.sitOpen, s.sitBlink, s.sitOpen]
@@ -219,7 +241,8 @@ final class CatController: NSObject {
         pending?.cancel()
         let w = DispatchWorkItem { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, let t = self.target?() else { return }
+                guard let self, !self.rampaging, let t = self.target?() else { return }   // a rampage finishes first
+                self.arriveAction = nil
                 self.walk(to: t)
             }
         }
@@ -239,19 +262,20 @@ final class CatController: NSObject {
     /// The fireplace started moving: wake up and watch.
     func fireStartedMoving() {
         guard state == .sleeping || state == .sitting || state == .idle else { return }
+        annoy(state == .sleeping ? 1.5 : 1)                  // woken up to follow the fire again
         pending?.cancel()
         state = .sitting
         poseSit(eyes: .open)
     }
 
-    func walk(to target: CGPoint) {
+    func walk(to target: CGPoint, run forceRun: Bool? = nil) {
         stopLink()
         let from = panel.frame.origin
         let dx = target.x - from.x, dy = target.y - from.y
         let dist = hypot(dx, dy)
         if dist < 3 { arrive(); return }
         if abs(dx) > 2 { face(right: dx > 0) }
-        let run = dist > 340
+        let run = forceRun ?? (dist > 340)
         var speed: CGFloat = run ? 210 : 72
         speed = max(speed, dist / 5)
         let stride: CGFloat = run ? 7.8 : 5.1
@@ -284,6 +308,7 @@ final class CatController: NSObject {
     }
 
     private func arrive() {
+        if let a = arriveAction { arriveAction = nil; a(); return }
         Store.shared.setOrigin(panel.frame.origin, "cat")
         if let fx = fireCenterX?() { face(right: fx > panel.frame.midX) }
         state = .sitting
@@ -338,8 +363,19 @@ final class CatController: NSObject {
     /// Each click in quick succession gets a bigger reaction:
     /// purr → wave → paws up → grabby paws.
     private func pet() {
-        guard state != .walking, state != .carried else { return }
+        guard state != .walking, state != .carried, !rampaging else { return }
+        if isGrumpy {                                        // not now: a hiss instead of a purr
+            pending?.cancel()
+            state = .sitting
+            poseSit(eyes: .grumpy, blink: false)
+            hop(5)
+            anger(loop: false)
+            annoy(0.8)
+            schedule(Double.random(in: 10...16)) { $0.getSleepy() }
+            return
+        }
         petCount += 1
+        if petCount > 4 { annoy(0.6) }
         state = .purring
         switch petCount {
         case 1:
@@ -367,7 +403,8 @@ final class CatController: NSObject {
 
     /// The fire roared: jump, "!", then settle back down.
     func startle() {
-        guard state == .sleeping || state == .sitting || state == .idle || state == .purring else { return }
+        guard !rampaging, state == .sleeping || state == .sitting || state == .idle || state == .purring else { return }
+        annoy(1)
         petCount = 0
         state = .sitting
         poseSit(eyes: .open, blink: false)
@@ -394,6 +431,9 @@ final class CatController: NSObject {
     private func pickUp() {
         pending?.cancel()
         stopLink()
+        arriveAction = nil
+        rampaging = false
+        annoy(2.5, canRampage: false)                        // she does not like being picked up (revenge comes once she's down)
         state = .carried
         poseSit(eyes: .open, blink: false)
         let a = CAKeyframeAnimation(keyPath: "transform.rotation.z")
@@ -407,7 +447,94 @@ final class CatController: NSObject {
         swing.removeAnimation(forKey: "swing")
         state = .sitting
         poseSit(eyes: .open)
+        if rampageIfFedUp() { return }                       // put down, fed up: off to the snowman
         goToFire(after: 0.8)
+    }
+
+    // MARK: Mood
+
+    private func annoy(_ amount: Double, canRampage: Bool = true) {
+        guard !rampaging else { return }
+        let was = isGrumpy
+        annoyance = min(10, annoyance + amount)
+        if !was && isGrumpy { onGrumpy?() }
+        if canRampage { rampageIfFedUp() }
+        startMoodTimer()
+    }
+
+    @discardableResult
+    private func rampageIfFedUp() -> Bool {
+        guard annoyance >= 7, !rampaging, state != .carried, onRampage?() == true else { return false }
+        rampaging = true
+        return true
+    }
+
+    private func startMoodTimer() {
+        guard moodTimer == nil else { return }
+        let t = Timer(timeInterval: 20, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let was = self.isGrumpy
+                self.annoyance = max(0, self.annoyance - (self.state == .sleeping ? 1.2 : 0.5))
+                if was && !self.isGrumpy && self.state == .sitting { self.poseSit(eyes: .open) }   // cheered up
+                if self.annoyance == 0 { self.moodTimer?.invalidate(); self.moodTimer = nil }
+            }
+        }
+        t.tolerance = 5
+        RunLoop.main.add(t, forMode: .common)
+        moodTimer = t
+    }
+
+    /// 💢 over her head: a quick pop, or a slow pulse while she stays grumpy.
+    private func anger(loop: Bool) {
+        let headX: CGFloat = facingRight ? CatGeo.sitHead.x + 14 : CatGeo.size.width - CatGeo.sitHead.x - 14
+        let m = L.image(CatController.angerImage, frame: CGRect(x: headX - 10.5, y: 96, width: 21, height: 21))
+        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+        pop.values = [0.4, 1.2, 0.95, 1.1, 0.95]
+        pop.duration = loop ? 1.6 : 0.6
+        if loop { pop.repeatCount = .infinity } else { pop.fillMode = .forwards; pop.isRemovedOnCompletion = false }
+        m.add(L.cap(pop), forKey: "anger")
+        fx.addSublayer(m)
+        if !loop { after(1.2) { m.removeFromSuperlayer() } }
+    }
+
+    /// Fed up: march over to the snowman, pounce, knock it down, then stalk back to the fire, feeling better.
+    func rampage(to target: CGPoint, knock: @escaping () -> Void) {
+        pending?.cancel()
+        rampaging = true
+        arriveAction = { [weak self] in
+            guard let self else { return }
+            self.state = .purring
+            self.poseLoop(self.s.up, fps: 8, showTail: false)
+            self.hop(16)
+            self.anger(loop: false)
+            after(0.35) { knock() }
+            self.schedule(1.7) { c in
+                c.annoyance = 0
+                c.rampaging = false
+                c.state = .sitting
+                c.poseSit(eyes: .happy, blink: false)
+                c.goToFire(after: 1.3)
+            }
+        }
+        walk(to: target, run: true)
+    }
+
+    var moodText: String {
+        if rampaging { return "Mood: on a rampage 😾" }
+        if isGrumpy { return "Mood: grumpy 😾 — let her rest" }
+        if annoyance >= 2 { return "Mood: a little bothered" }
+        return "Mood: content 😺"
+    }
+
+    /// New coat: redraw her sprites and put her back in the same pose.
+    func recolor() {
+        s = Sprites()
+        switch state {
+        case .sleeping: poseSleep()
+        case .walking: break                               // the next pose picks up the new colours
+        default: poseSit(eyes: .open, blink: state != .carried)
+        }
     }
 
     /// Pause / resume all render-server animations (screen asleep, hidden...).

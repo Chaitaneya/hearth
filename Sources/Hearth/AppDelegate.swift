@@ -7,6 +7,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var fire: FireplaceController!
     private var tree: TreeController!
     private var cat: CatController!
+    private var snow: SnowController!
+    private var warmTimer: Timer?
+    private var paused = false
     private var statusItem: NSStatusItem!
     private var sleepWatcher: SleepWatcher!
     private var observers: [NSObjectProtocol] = []
@@ -14,6 +17,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ note: Notification) {
         Art.scale = max(2, NSScreen.screens.map(\.backingScaleFactor).max() ?? 2)
+        UI.k = store.small ? 2.0 / 3.0 : 1
+        CatArt.coat = CatArt.coat(store.catCoat)
 
         tree = TreeController()
         fire = FireplaceController()
@@ -21,20 +26,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         placeWindows()
         cat.target = { [unowned self] in self.catTarget() }
-        cat.fireCenterX = { [unowned self] in self.fire.panel.frame.minX + FireGeo.o.x + 90 }
+        cat.fireCenterX = { [unowned self] in self.fire.panel.frame.minX + (FireGeo.o.x + 90) * UI.k }
         fire.onMoveBegan = { [unowned self] in self.cat.fireStartedMoving() }
-        fire.onMoveEnded = { [unowned self] in self.cat.goToFire(after: 0.35) }
+        fire.onMoveEnded = { [unowned self] in
+            self.cat.goToFire(after: 0.35)
+            if let s = self.fire.panel.screen { self.snow.fit(to: s) }      // the snow follows the fire to another display
+        }
         fire.onBlaze = { [unowned self] in self.cat.startle() }
+        cat.onGrumpy = { [unowned self] in
+            Toast.show(self.snow.hasSnowman ? "The cat is getting grumpy. Let her rest, or she might take it out on your snowman."
+                                            : "The cat is getting grumpy. Let her rest for a bit.",
+                       icon: nil, near: self.cat.panel.frame, level: self.level(+2))
+        }
+        cat.onRampage = { [unowned self] in self.catRampage() }
         tree.onOpen = { [unowned self] gift, frame in
             self.store.recordOpen()
             QuoteCard.show(note: Quotes.note(for: gift), gift: gift, near: frame, level: self.level(+2))
         }
 
+        setupSnow()
         for p in panels { MouseRouter.shared.register(p) }
+        MouseRouter.shared.register(snow.panel)
         applyLevel()
         fire.setCalm(store.calm)
         tree.setCalm(store.calm)
         if !store.hidden { showAll() }
+        startWarmClock()
         MouseRouter.shared.start()
         setupStatusItem()
         observeSystem()
@@ -45,9 +62,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         // Cat strolls in on launch.
         let t = catTarget()
         let vf = (fire.panel.screen ?? NSScreen.main!).visibleFrame
-        let onRight = t.x > fire.panel.frame.minX + FireGeo.o.x + 30
-        let startX = onRight ? t.x + 190 : t.x - 190
-        cat.place(at: P(min(max(startX, vf.minX), vf.maxX - CatGeo.size.width), t.y))
+        let onRight = t.x > fire.panel.frame.minX + (FireGeo.o.x + 30) * UI.k
+        let startX = onRight ? t.x + 190 * UI.k : t.x - 190 * UI.k
+        cat.place(at: P(min(max(startX, vf.minX), vf.maxX - CatGeo.size.width * UI.k), t.y))
         cat.goToFire(after: 1.0)
 
         if !store.welcomed {
@@ -60,13 +77,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func placeWindows() {
         let vf = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-        let defFire = P(vf.maxX - 560, vf.minY + 6)
-        let defTree = P(vf.maxX - 262, vf.minY + 6)
-        fire.panel.setFrameOrigin(validated(store.origin("fire"), size: FireGeo.size) ?? defFire)
-        tree.panel.setFrameOrigin(validated(store.origin("tree"), size: TreeGeo.size) ?? defTree)
+        let k = UI.k
+        let defFire = P(vf.maxX - 560 * k, vf.minY + 6)
+        let defTree = P(vf.maxX - 262 * k, vf.minY + 6)
+        fire.panel.setFrameOrigin(validated(store.origin("fire"), size: fire.panel.frame.size) ?? defFire)
+        tree.panel.setFrameOrigin(validated(store.origin("tree"), size: tree.panel.frame.size) ?? defTree)
         // prefer the cosy side between the fire and the tree
-        let catSaved = validated(store.origin("cat"), size: CatGeo.size)
-        let side = catSaved?.x ?? (tree.panel.frame.midX >= fire.panel.frame.midX ? fire.panel.frame.maxX : fire.panel.frame.minX - CatGeo.size.width)
+        let catSaved = validated(store.origin("cat"), size: cat.panel.frame.size)
+        let side = catSaved?.x ?? (tree.panel.frame.midX >= fire.panel.frame.midX ? fire.panel.frame.maxX : fire.panel.frame.minX - cat.panel.frame.width)
         cat.place(at: P(side, fire.panel.frame.minY))
         cat.place(at: catTarget())
     }
@@ -80,12 +98,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func catTarget() -> CGPoint {
         let f = fire.panel.frame
         let vf = (fire.panel.screen ?? NSScreen.main!).visibleFrame
-        let rightX = f.minX + FireGeo.o.x + 172 - CatGeo.size.width / 2
-        let leftX = f.minX + FireGeo.o.x + 8 - CatGeo.size.width / 2
-        var right = cat.panel.frame.midX >= f.minX + FireGeo.o.x + 90
-        if right && rightX + CatGeo.size.width - 14 > vf.maxX { right = false }
-        if !right && leftX + 14 < vf.minX { right = true }
-        return P(right ? rightX : leftX, f.minY + FireGeo.o.y + 2 - CatGeo.feetY)
+        let k = UI.k
+        let rightX = f.minX + (FireGeo.o.x + 172 - CatGeo.size.width / 2) * k
+        let leftX = f.minX + (FireGeo.o.x + 8 - CatGeo.size.width / 2) * k
+        var right = cat.panel.frame.midX >= f.minX + (FireGeo.o.x + 90) * k
+        if right && rightX + (CatGeo.size.width - 14) * k > vf.maxX { right = false }
+        if !right && leftX + 14 * k < vf.minX { right = true }
+        return P(right ? rightX : leftX, f.minY + (FireGeo.o.y + 2 - CatGeo.feetY) * k)
     }
 
     private func level(_ offset: Int = 0) -> NSWindow.Level {
@@ -94,12 +113,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func applyLevel() {
+        FX.level = level(+1)
+        snow.panel.level = level(-1)
         tree.panel.level = level()
         fire.panel.level = level()
         cat.panel.level = level(1)
     }
 
     private func showAll() {
+        if !snow.isOff { snow.panel.orderFrontRegardless() }
         tree.panel.orderFrontRegardless()
         fire.panel.orderFrontRegardless()
         cat.panel.orderFrontRegardless()
@@ -154,11 +176,97 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func setPaused(_ paused: Bool) {
+        self.paused = paused
         for p in panels { if let r = p.contentView?.layer { paused ? L.pause(r) : L.resume(r) } }
+        snow.setPaused(paused || store.hidden)
+    }
+
+    // MARK: Snow, snowmen and decorations
+
+    private func setupSnow() {
+        let k = UI.k
+        snow = SnowController(screen: fire.panel.screen ?? NSScreen.main!, mode: store.snowMode)
+        snow.fireCenter = { [unowned self] in
+            let f = self.fire.panel.frame
+            return P(f.minX + FireGeo.flameRect.midX * k, f.minY + FireGeo.flameRect.midY * k)
+        }
+        snow.buildZone = { [unowned self] in                // by the fireplace and tree, snow is always buildable
+            let a = self.fire.panel.frame, b = self.tree.panel.frame
+            return (min(a.minX, b.minX) - 520)...(max(a.maxX, b.maxX) + 320)
+        }
+        snow.onFirstBall = { [unowned self] rect in
+            Toast.show("Nice snowball! Roll another one into it to stack them.", icon: SnowArt.icon("eyes"), near: rect, level: self.level(+2))
+        }
+        snow.onDress = { [unowned self] id, rect in self.dress(id, near: rect) }
+        snow.onMelting = { [unowned self] rect in
+            Toast.show("It's melting! Build snowmen away from the fire.", icon: SnowArt.icon("eyes"), near: rect, level: self.level(+2))
+        }
+        snow.onBuilt = { [unowned self] rect in
+            Toast.show("A snowman! Click it to dress it up.", icon: SnowArt.icon("nose"), near: rect, level: self.level(+2))
+        }
+        var have = store.unlocked
+        for d in Decos.earned(minutes: store.warmSeconds / 60) where !have.contains(d.id) { have.append(d.id) }
+        store.unlocked = have
+        snow.begin(calm: store.calm)
+        // first time it snows: say how to play
+        if !store.snowHintShown && !snow.isOff {
+            after(6) { [weak self] in
+                guard let self, !self.store.hidden, !self.snow.isOff, let r = self.snow.yardRect else { return }
+                self.store.snowHintShown = true
+                Toast.show("It's snowing by the fire! Drag through the snow to roll a snowball.", icon: SnowArt.icon("eyes"), near: r, level: self.level(+2))
+            }
+        }
+    }
+
+    /// The cat is fed up: she runs to the nearest snowman and knocks it over. False if there's none.
+    private func catRampage() -> Bool {
+        guard !snow.isOff, !store.hidden, !paused,
+              let id = snow.nearestSnowman(toScreenX: cat.panel.frame.midX), let spot = snow.standSpot(of: id) else { return false }
+        let k = UI.k
+        let w = cat.panel.frame.width
+        let vf = snow.panel.frame
+        let fromLeft = cat.panel.frame.midX < spot.x
+        let centerX = fromLeft ? spot.x - spot.r - w * 0.18 : spot.x + spot.r + w * 0.18
+        let x = min(max(centerX - w / 2, vf.minX), vf.maxX - w)
+        cat.rampage(to: P(x, vf.minY + (2 - CatGeo.feetY) * k)) { [weak self] in
+            guard let self, let rect = self.snow.knockOver(id) else { return }
+            Toast.show("The cat was fed up and knocked over your snowman! 😾", icon: SnowArt.icon("eyes"), near: rect, level: self.level(+2))
+        }
+        return true
+    }
+
+    private func dress(_ id: UUID, near rect: CGRect) {
+        DressPanel.show(near: rect, level: level(+2), unlocked: Set(store.unlocked), minutes: store.warmSeconds / 60,
+                        isWorn: { [unowned self] d in self.snow.isWorn(d, on: id) },
+                        toggle: { [unowned self] d in self.snow.toggle(d, on: id) })
+    }
+
+    /// Every minute Hearth is awake and showing counts; a new decoration every 15 minutes.
+    private func startWarmClock() {
+        let t = Timer(timeInterval: 60, repeats: true) { _ in
+            MainActor.assumeIsolated { (NSApp.delegate as? AppDelegate)?.warmMinute() }
+        }
+        t.tolerance = 10
+        RunLoop.main.add(t, forMode: .common)
+        warmTimer = t
+    }
+
+    private func warmMinute() {
+        guard !paused, !store.hidden else { return }
+        store.warmSeconds += 60
+        var have = store.unlocked
+        let fresh = Decos.earned(minutes: store.warmSeconds / 60).filter { !have.contains($0.id) }
+        guard let newest = fresh.last else { return }
+        have += fresh.map(\.id)
+        store.unlocked = have
+        guard !snow.isOff else { return }                    // snow is off: keep it quiet, it's saved for later
+        let anchor = snow.mainSnowman.flatMap { snow.rectOf($0) } ?? cat.panel.frame
+        Toast.show("New for your snowman: \(newest.name)", icon: SnowArt.icon(newest.id), near: anchor, level: level(+2))
     }
 
     private func rescueOffscreen() {
-        if validated(fire.panel.frame.origin, size: FireGeo.size) == nil || validated(tree.panel.frame.origin, size: TreeGeo.size) == nil {
+        snow.fit(to: fire.panel.screen ?? NSScreen.main!)
+        if validated(fire.panel.frame.origin, size: fire.panel.frame.size) == nil || validated(tree.panel.frame.origin, size: tree.panel.frame.size) == nil {
             store.clearOrigins()
             placeWindows()
         }
@@ -191,6 +299,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, "Call the Cat", #selector(callCat), key: "c")
         add(menu, "Bring Everything Back Here", #selector(resetPositions), key: "")
         menu.addItem(.separator())
+        let snowItem = NSMenuItem(title: "Snow", action: nil, keyEquivalent: "")
+        let sm = NSMenu()
+        add(sm, "Always", #selector(snowAlways), key: "", on: store.snowMode == .always)
+        add(sm, "Now and Then (a shower every 20 min)", #selector(snowShowers), key: "", on: store.snowMode == .showers)
+        add(sm, "Off", #selector(snowOff), key: "", on: store.snowMode == .off)
+        sm.addItem(.separator())
+        if snow.isOff {
+            let hint = NSMenuItem(title: "Turn snow on to build snowmen", action: nil, keyEquivalent: "")
+            hint.isEnabled = false
+            sm.addItem(hint)
+        } else {
+            let dressItem = NSMenuItem(title: snow.hasSnowman ? "Dress the Snowman…" : "Drag in the snow by the fire to roll a snowball, then roll another into it",
+                                       action: snow.hasSnowman ? #selector(dressMain) : nil, keyEquivalent: "")
+            dressItem.target = self
+            sm.addItem(dressItem)
+        }
+        let mins = store.warmSeconds / 60
+        let nextText = Decos.next(after: mins).map { "Next decoration: \($0.name) in \(max(1, Int((Double($0.minutes) - mins).rounded(.up)))) min" } ?? "Every decoration earned 🎉"
+        let nextItem = NSMenuItem(title: nextText, action: nil, keyEquivalent: "")
+        nextItem.isEnabled = false
+        sm.addItem(nextItem)
+        if !snow.isOff {
+            sm.addItem(.separator())
+            add(sm, "Clear the Snow", #selector(clearSnow), key: "")
+            if snow.hasAnything { add(sm, "Melt the Snowmen", #selector(meltSnowmen), key: "") }
+        }
+        snowItem.submenu = sm
+        menu.addItem(snowItem)
+        let catItem = NSMenuItem(title: "Cat", action: nil, keyEquivalent: "")
+        let cm = NSMenu()
+        for c in CatArt.coats {
+            let i = NSMenuItem(title: c.name, action: #selector(pickCoat(_:)), keyEquivalent: "")
+            i.target = self
+            i.representedObject = c.id
+            i.state = store.catCoat == c.id ? .on : .off
+            cm.addItem(i)
+        }
+        cm.addItem(.separator())
+        let mood = NSMenuItem(title: cat.moodText, action: nil, keyEquivalent: "")
+        mood.isEnabled = false
+        cm.addItem(mood)
+        catItem.submenu = cm
+        menu.addItem(catItem)
+        let sizeItem = NSMenuItem(title: "Size", action: nil, keyEquivalent: "")
+        let sz = NSMenu()
+        add(sz, "Small", #selector(sizeSmall), key: "", on: store.small)
+        add(sz, "Medium", #selector(sizeMedium), key: "", on: !store.small)
+        sizeItem.submenu = sz
+        menu.addItem(sizeItem)
+        menu.addItem(.separator())
         add(menu, "Float Above Apps", #selector(toggleTop), key: "", on: store.onTop)
         add(menu, "Calm Mode (fewer animations)", #selector(toggleCalm), key: "", on: store.calm)
         add(menu, "Launch at Login", #selector(toggleLogin), key: "", on: SMAppService.mainApp.status == .enabled)
@@ -221,10 +379,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         store.calm.toggle()
         fire.setCalm(store.calm)
         tree.setCalm(store.calm)
+        snow.setCalm(store.calm)
     }
     @objc private func toggleHidden() {
         store.hidden.toggle()
-        if store.hidden { panels.forEach { $0.orderOut(nil) } } else { showAll() }
+        if store.hidden { panels.forEach { $0.orderOut(nil) }; snow.panel.orderOut(nil); DressPanel.closeAny() } else { showAll() }
+        snow.setPaused(paused || store.hidden)
+    }
+    @objc private func snowAlways() { setSnow(.always) }
+    @objc private func snowShowers() { setSnow(.showers) }
+    @objc private func snowOff() { setSnow(.off) }
+    private func setSnow(_ m: SnowMode) {
+        store.snowMode = m
+        snow.setMode(m)
+        if m != .off && !store.hidden { snow.panel.orderFrontRegardless(); MouseRouter.shared.update() }
+    }
+    @objc private func clearSnow() { snow.clearGround() }
+    @objc private func meltSnowmen() { snow.meltAll() }
+    @objc private func dressMain() { if let id = snow.mainSnowman, let r = snow.rectOf(id) { dress(id, near: r) } }
+    @objc private func pickCoat(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? String, id != store.catCoat else { return }
+        store.catCoat = id
+        CatArt.coat = CatArt.coat(id)
+        cat.recolor()
+    }
+    @objc private func sizeSmall() { setSize(small: true) }
+    @objc private func sizeMedium() { setSize(small: false) }
+
+    /// Changing size rebuilds every window, so Hearth quietly restarts itself (the cat walks back in).
+    private func setSize(small: Bool) {
+        guard small != store.small else { return }
+        store.small = small
+        UserDefaults.standard.synchronize()
+        let url = Bundle.main.bundleURL
+        guard url.pathExtension == "app" else {
+            let a = NSAlert()
+            a.messageText = "Restart Hearth to change its size"
+            NSApp.activate(ignoringOtherApps: true)
+            a.runModal()
+            return
+        }
+        let cfg = NSWorkspace.OpenConfiguration()
+        cfg.createsNewApplicationInstance = true
+        cfg.activates = false
+        NSWorkspace.shared.openApplication(at: url, configuration: cfg) { _, _ in
+            DispatchQueue.main.async { NSApp.terminate(nil) }
+        }
     }
     @objc private func toggleLogin() {
         do {

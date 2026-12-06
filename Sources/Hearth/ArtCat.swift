@@ -11,16 +11,47 @@ enum CatGeo {
     static let sleepHead = P(87, 32)
 }
 
-enum Eyes { case open, closed, happy, sleepy }
+enum Eyes { case open, closed, happy, sleepy, grumpy }
 
-/// Chibi ginger tabby, authored on a 40×32 grid, facing right.
+/// A cat's colouring. Everything about the cat's art reads its colours from the current coat.
+struct CatCoat {
+    let id: String, name: String
+    let O: UInt32, fur: UInt32, furL: UInt32, furD: UInt32, stripe: UInt32, cream: UInt32, creamD: UInt32
+    let eye: UInt32       // open eyes
+    let lid: UInt32       // closed / happy / sleepy eye lines, brows (must show on the fur)
+    let mouth: UInt32
+    let whisker: UInt32
+}
+
+/// Chibi tabby, authored on a 40×32 grid, facing right.
 enum CatArt {
-    static let O = rgb(0x4A2410)
-    static let fur = rgb(0xF7A24E), furL = rgb(0xFFC985), furD = rgb(0xDE7B2E)
-    static let stripe = rgb(0xC9662A)
-    static let cream = rgb(0xFFF4E2), creamD = rgb(0xF0D8B6)
-    static let pink = rgb(0xFF8FA6), eye = rgb(0x2B1A10), white = rgb(0xFFFFFF)
-    static let whisker = rgb(0x9A6A48)
+    static let coats: [CatCoat] = [
+        CatCoat(id: "ginger", name: "Ginger", O: rgb(0x4A2410), fur: rgb(0xF7A24E), furL: rgb(0xFFC985), furD: rgb(0xDE7B2E),
+                stripe: rgb(0xC9662A), cream: rgb(0xFFF4E2), creamD: rgb(0xF0D8B6), eye: rgb(0x2B1A10), lid: rgb(0x2B1A10),
+                mouth: rgb(0x4A2410), whisker: rgb(0x9A6A48)),
+        CatCoat(id: "midnight", name: "Midnight", O: rgb(0x0E0B12), fur: rgb(0x302B3B), furL: rgb(0x4C4659), furD: rgb(0x201C28),
+                stripe: rgb(0x3D374B), cream: rgb(0xF5F5F7), creamD: rgb(0xD8D8E0), eye: rgb(0xF2D24B), lid: rgb(0xA79FBA),
+                mouth: rgb(0xA79FBA), whisker: rgb(0xC9C3D4)),
+        CatCoat(id: "smoke", name: "Smoke", O: rgb(0x2B2D38), fur: rgb(0x9AA2B4), furL: rgb(0xC6CCD9), furD: rgb(0x727B8F),
+                stripe: rgb(0x5B6375), cream: rgb(0xF1F3F7), creamD: rgb(0xD5DAE3), eye: rgb(0x2F7A4A), lid: rgb(0x23262F),
+                mouth: rgb(0x2B2D38), whisker: rgb(0x60687A)),
+        CatCoat(id: "snow", name: "Snow", O: rgb(0x6B5D52), fur: rgb(0xF7F3EE), furL: rgb(0xFFFFFF), furD: rgb(0xDCD4C9),
+                stripe: rgb(0xE6DED2), cream: rgb(0xFFFFFF), creamD: rgb(0xECE6DC), eye: rgb(0x3A72C4), lid: rgb(0x5E5046),
+                mouth: rgb(0x6B5D52), whisker: rgb(0xB9AEA1)),
+    ]
+    nonisolated(unsafe) static var coat = coats[0]
+    static func coat(_ id: String) -> CatCoat { coats.first { $0.id == id } ?? coats[0] }
+
+    static var O: UInt32 { coat.O }
+    static var fur: UInt32 { coat.fur }
+    static var furL: UInt32 { coat.furL }
+    static var furD: UInt32 { coat.furD }
+    static var stripe: UInt32 { coat.stripe }
+    static var cream: UInt32 { coat.cream }
+    static var creamD: UInt32 { coat.creamD }
+    static var eye: UInt32 { coat.eye }
+    static var whisker: UInt32 { coat.whisker }
+    static let pink = rgb(0xFF8FA6), white = rgb(0xFFFFFF)
 
     static func furShade(_ m: Mask, _ x: Int, _ y: Int) -> UInt32 { Pix.shade(m, x, y, fur, furL, furD) }
 
@@ -54,17 +85,26 @@ enum CatArt {
             }
         case .closed:
             c.set([(cx - 6, cy), (cx - 5, cy - 1), (cx - 4, cy - 1), (cx - 3, cy),
-                   (cx + 2, cy), (cx + 3, cy - 1), (cx + 4, cy - 1), (cx + 5, cy)], eye)
+                   (cx + 2, cy), (cx + 3, cy - 1), (cx + 4, cy - 1), (cx + 5, cy)], coat.lid)
         case .happy:
             c.set([(cx - 6, cy - 1), (cx - 5, cy), (cx - 4, cy), (cx - 3, cy - 1),
-                   (cx + 2, cy - 1), (cx + 3, cy), (cx + 4, cy), (cx + 5, cy - 1)], eye)
+                   (cx + 2, cy - 1), (cx + 3, cy), (cx + 4, cy), (cx + 5, cy - 1)], coat.lid)
         case .sleepy:
             c.set([(cx - 6, cy), (cx - 5, cy), (cx - 4, cy), (cx - 3, cy), (cx - 5, cy - 1), (cx - 4, cy - 1),
-                   (cx + 2, cy), (cx + 3, cy), (cx + 4, cy), (cx + 5, cy), (cx + 3, cy - 1), (cx + 4, cy - 1)], eye)
+                   (cx + 2, cy), (cx + 3, cy), (cx + 4, cy), (cx + 5, cy), (cx + 3, cy - 1), (cx + 4, cy - 1)], coat.lid)
+        case .grumpy:
+            // narrowed eyes under brows that slope down toward the nose
+            for ex in [cx - 5, cx + 3] { c.set([(ex, cy - 1), (ex + 1, cy - 1), (ex, cy), (ex + 1, cy)], eye) }
+            c.set([(cx - 7, cy + 3), (cx - 6, cy + 2), (cx - 5, cy + 2), (cx - 4, cy + 1), (cx - 3, cy + 1),
+                   (cx + 2, cy + 1), (cx + 3, cy + 1), (cx + 4, cy + 2), (cx + 5, cy + 2), (cx + 6, cy + 3)], coat.lid)
         }
-        // nose, mouth, blush
+        // nose, mouth (a frown when grumpy), blush
         c.set([(cx - 1, cy - 3), (cx, cy - 3)], pink)
-        c.set([(cx - 2, cy - 4), (cx - 1, cy - 5), (cx, cy - 5), (cx + 1, cy - 4)], O)
+        if eyes == .grumpy {
+            c.set([(cx - 2, cy - 5), (cx - 1, cy - 4), (cx, cy - 4), (cx + 1, cy - 5)], coat.mouth)
+        } else {
+            c.set([(cx - 2, cy - 4), (cx - 1, cy - 5), (cx, cy - 5), (cx + 1, cy - 4)], coat.mouth)
+        }
         c.set([(cx - 7, cy - 2), (cx - 6, cy - 2), (cx + 5, cy - 2), (cx + 6, cy - 2)], pink)
     }
 

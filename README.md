@@ -21,7 +21,10 @@ Hearth is a tiny native macOS app (Swift + AppKit + Core Animation, no Electron)
 little cozy corner on your desktop:
 
 - **A crackling fireplace** with stockings, a garland mantel and pixel flames.
-- **A ginger cat in a Santa hat** that follows the fire wherever you drag it, then curls up and naps.
+- **A cat in a Santa hat** (Ginger, Midnight, Smoke or Snow) that follows the fire wherever you drag it,
+  then curls up and naps. Bother her too much and she gets grumpy.
+- **Snow you can play with.** Flakes drift over your screen, swirl away from your cursor and settle along
+  the bottom. Roll snowballs, stack them into snowmen and dress them up.
 - **A Christmas tree** with twinkling lights, baubles and a glowing star.
 - **Gifts that appear while your Mac sleeps.** Close the lid, wake it up, and Santa's sleigh flies
   across the top of your screen and drops presents under the tree.
@@ -44,6 +47,11 @@ Clicks pass straight through everywhere except the fireplace, the cat, the tree 
 | **Pick up the cat** | It dangles, then walks back to the fire when you let go |
 | **Sleep your Mac for a minute or more** | After you unlock, Santa flies over and drops a gift (two after 5+ hours of sleep) |
 | **Click a gift** | The lid pops off with confetti, and a card shows who it's from and their wish (plus "say hi" links if it's from your circle) |
+| **Drag through the snow by the fire** | A snowball rolls along, growing as it picks up snow and leaving a bare trail |
+| **Roll one snowball into another** | The smaller one pops on top. Two or three balls make a snowman (with coal eyes and a carrot nose) |
+| **Click a snowman** | Its wardrobe opens: scarf, hats, mittens and more. You earn a new piece for every 15 minutes Hearth runs |
+| **Build a snowman next to the fire** | It sweats, then melts into a puddle |
+| **Keep dragging the cat around** | She gets grumpy (💢), hisses instead of purring, and if you push it she knocks your snowman over |
 
 Everything calms back down on its own a few seconds after you stop clicking.
 
@@ -125,7 +133,12 @@ Hearth has no Dock icon. Look for the **fireplace icon in the menu bar** (top-ri
 - **Quit Hearth**: close the app completely
 
 The same menu has **Send Santa Now** (see a gift drop without sleeping your Mac), **Call the Cat**,
-**Bring Everything Back Here**, **Float Above Apps**, **Calm Mode** and **Launch at Login**.
+**Bring Everything Back Here**, **Float Above Apps**, **Calm Mode** and **Launch at Login**, plus:
+
+- **Snow**: Always, Now and Then (a 6-minute shower every 20 minutes, the default) or Off. Off hides all
+  snow and snowmen and catches no clicks. Also: dress the snowman, see your next decoration, clear the snow.
+- **Cat**: pick her coat (Ginger, Midnight, Smoke, Snow) and see her mood.
+- **Size**: Small or Medium for everything.
 
 ## Performance
 
@@ -143,6 +156,9 @@ Hearth is built to be invisible to your battery and frame rate:
   on click and removed when things calm down.
 - **Click-through is event-driven.** Whether a window catches the mouse is decided per mouse-move
   event (no polling), and animations pause when the display sleeps or the windows are covered.
+- **Snow is light.** Flakes are 64 tiny layers moved only when they cross a pixel, at 12 fps: Hearth's
+  CPU stays around 1% and the window server about 2–5% while it snows, and nothing at all with snow Off.
+  Snow near your apps never takes their clicks.
 - **Silent.** No sound effects.
 
 ## How it's built
@@ -163,10 +179,15 @@ Sources/Hearth/
   QuoteCard.swift        the gift card (person card + Santa note card)
   ShareCard.swift        the 1080×1350 share image
   Quotes.swift           Santa's notes and letters (shuffle bag, no repeats)
-  Windows.swift          click-through floating panels and mouse routing
+  Snow.swift             falling snow, the snowy ground, rolling/stacking snowmen, melting (+ `--snowtest`)
+  Decorations.swift      snowman decorations, the wardrobe panel, toasts
+  Sprites.swift          exports the art for the website (`--sprites`)
+  Windows.swift          click-through floating panels, mouse routing, size scaling, full-screen effects
   AppDelegate.swift      menu bar, layout, persistence wiring
   Store.swift            UserDefaults-backed state
 ```
+
+The website and its API live in `web/` (one free Cloudflare Worker), the database in `supabase/`.
 
 Every asset is generated in code, so there are no image files to ship. To see them all:
 
@@ -177,10 +198,9 @@ swift build -c release
 
 ## Roadmap
 
-- [ ] **Sign-up site**: a pixel living room where the cat asks, one question at a time, for your
-      name, your wish, a little note, and your X / Instagram handle. Everyone who joins appears as a
-      small character by the fire.
-- [ ] **Backend** (Supabase): store people, wishes and circles; moderate notes before anyone sees them.
+- [x] **Website**: a pixel 3D world you scroll through, with Google sign-in (`web/`).
+- [x] **Backend** (Supabase + a Cloudflare Worker): locked-down tables, sign-in checks, tests.
+- [x] **Snow, snowmen, decorations, cat coats and moods, Small / Medium size.**
 - [ ] **Circles**: start one or join with a code (friends, teams, companies). Notes travel between
       circle members each night, with a big **reveal on Dec 24**.
 - [ ] **The Big Fire**: anyone without a circle joins one public circle and swaps wishes with

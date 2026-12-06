@@ -171,16 +171,13 @@ final class FireplaceController {
         flames.add(pop, forKey: "pop")
 
         var rng = Rand(UInt64(CACurrentMediaTime() * 1000))
+        let fx = FX.host(over: panel, for: 2.8)                 // sparks can fly past the window's edges
         for i in 0..<(3 + heat * 2) {
-            let s = spark(rng: &rng, delay: Double(i) * 0.035, burst: true)
-            view.root.addSublayer(s)
-            after(2.4) { s.removeFromSuperlayer() }
+            fx.addSublayer(spark(rng: &rng, delay: Double(i) * 0.035, burst: true))
         }
         if heat >= 3 {
             for i in 0..<((heat - 2) * 3) {
-                let s = escapeSpark(rng: &rng, delay: Double(i) * 0.06)
-                view.root.addSublayer(s)
-                after(2.6) { s.removeFromSuperlayer() }
+                fx.addSublayer(escapeSpark(rng: &rng, delay: Double(i) * 0.06))
             }
         }
         if heat == 5 { onBlaze?() }

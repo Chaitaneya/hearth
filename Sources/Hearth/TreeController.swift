@@ -229,6 +229,7 @@ final class TreeController {
     /// branches at a slightly different moment, flutters side to side as it falls,
     /// drifts the way the tree was shaken, lands under the tree, and melts away.
     private func snowfall(amount: Int) {
+        let fx = FX.host(over: panel, for: 6)                  // drawn over the tree, not clipped by its window
         var rng = Rand(UInt64(CACurrentMediaTime() * 1000) &+ UInt64(amount))
         let count = 8 + amount * 7
         let totalW = TreeGeo.tiers.reduce(0) { $0 + $1.hw }
@@ -283,7 +284,7 @@ final class TreeController {
             g.beginTime = CACurrentMediaTime() + Double(rng.range(0, 0.45))
             g.fillMode = .backwards
             l.add(g, forKey: "snow")
-            view.root.addSublayer(l)
+            fx.addSublayer(l)
             after(total + 0.6) { l.removeFromSuperlayer() }
         }
     }
@@ -299,7 +300,8 @@ final class TreeController {
         shake.duration = 0.32
         c.add(shake, forKey: "shake")
 
-        let screenFrame = n.frame.offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
+        let k = panel.k
+        let screenFrame = CGRect(x: n.frame.minX * k, y: n.frame.minY * k, width: n.frame.width * k, height: n.frame.height * k).offsetBy(dx: panel.frame.minX, dy: panel.frame.minY)
         after(0.32) { [weak self] in
             guard let self else { return }
             L.noActions { c.zPosition = 10 }
@@ -371,9 +373,8 @@ final class TreeController {
             cell.color = NSColor(hex: hex).cgColor
             return cell
         }
-        view.root.addSublayer(e)
+        FX.host(over: panel, for: 2.4).addSublayer(e)             // confetti can fly past the window's edges
         after(0.1) { e.birthRate = 0 }
-        after(2.2) { e.removeFromSuperlayer() }
     }
 
     func setCalm(_ on: Bool) {

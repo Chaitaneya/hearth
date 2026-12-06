@@ -31,7 +31,7 @@ final class QuoteCard {
         self.note = note
         self.gift = gift
         let view: NSView & GiftCardContent = note.sender.map { SenderCardView(note: note, gift: gift, sender: $0) } ?? CardView(note: note, gift: gift)
-        panel = PetPanel(size: view.frame.size)
+        panel = PetPanel(size: view.frame.size, scaled: false)
         panel.hasShadow = true
         panel.ignoresMouseEvents = false
         panel.contentView = view

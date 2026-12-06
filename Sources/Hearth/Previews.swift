@@ -124,6 +124,59 @@ enum Previews {
             for img in [FireArt.logs(), FireArt.embers()] { ctx.draw(img, in: full) }
         }
         save(blaze, "blaze.png")
+
+        // 9. Snow: the ground, snowballs, snowmen in different outfits, melting, and the wardrobe icons
+        let k: CGFloat = 3
+        var heights: [CGFloat] = []
+        for i in 0..<230 {
+            let wave: CGFloat = 1.5 * sin(CGFloat(i) * 0.09)
+            let trail: CGFloat = (i > 60 && i < 80) ? -3 : 0          // where a snowball was rolled
+            heights.append(max(0, 3 + wave + trail))
+        }
+        let outfits: [YardStack] = [
+            YardStack(x: 0, balls: [YardBall(r: 4)]),
+            YardStack(x: 0, balls: [YardBall(r: 13), YardBall(r: 8)], worn: ["eyes", "nose"]),
+            YardStack(x: 0, balls: [YardBall(r: 14), YardBall(r: 10), YardBall(r: 7)], worn: ["eyes", "nose", "smile", "arms", "scarf", "buttons", "tophat", "mittens"]),
+            YardStack(x: 0, balls: [YardBall(r: 13), YardBall(r: 9), YardBall(r: 7)], worn: ["eyes", "nose", "smile", "arms", "bowtie", "santahat", "candycane", "star"]),
+            YardStack(x: 0, balls: [YardBall(r: 12), YardBall(r: 8), YardBall(r: 6)], worn: ["eyes", "nose", "earmuffs", "scarf", "arms"]),
+            YardStack(x: 0, balls: [YardBall(r: 14), YardBall(r: 10), YardBall(r: 7)], worn: ["eyes", "nose", "smile", "crown", "buttons", "arms"], melt: 0.55),
+        ]
+        let snowImg = Art.image(CGSize(width: 230 * k, height: 130 * k), scale: 1) { ctx in
+            ctx.interpolationQuality = .none
+            NSColor(hex: 0x16204a).setFill(); NSBezierPath(rect: CGRect(x: 0, y: 0, width: 9999, height: 9999)).fill()
+            ctx.draw(SnowArt.ground(heights, maxH: 9), in: CGRect(x: 0, y: 0, width: 230 * k, height: 9 * k))
+            var x: CGFloat = 4
+            for (i, st) in outfits.enumerated() {
+                let r = SnowArt.stack(st, spin: CGFloat(i), sweating: i == 5)
+                let w = CGFloat(r.canvas.w), h = CGFloat(r.canvas.h)
+                ctx.draw(r.image, in: CGRect(x: x * k, y: (4 - CGFloat(r.base)) * k, width: w * k, height: h * k))
+                x += w + 1
+            }
+            for (i, d) in Decos.all.enumerated() {
+                ctx.draw(SnowArt.icon(d.id), in: CGRect(x: (4 + CGFloat(i) * 16) * k, y: 108 * k, width: 18 * k, height: 18 * k))
+            }
+        }
+        save(snowImg, "snow.png")
+
+        // 10. Cat coats: sitting, happy, grumpy, waving, asleep, walking — one row per coat
+        let savedCoat = CatArt.coat
+        let coatW: CGFloat = 40 * 3, coatRows = CGFloat(CatArt.coats.count)
+        let coatsImg = Art.image(CGSize(width: coatW * 6, height: coatW * coatRows), scale: 1) { ctx in
+            ctx.interpolationQuality = .none
+            NSColor(hex: 0x3a3550).setFill(); NSBezierPath(rect: CGRect(x: 0, y: 0, width: 9999, height: 9999)).fill()
+            for (row, coat) in CatArt.coats.enumerated() {
+                CatArt.coat = coat
+                let y = (coatRows - 1 - CGFloat(row)) * coatW
+                let poses = [CatArt.sit(eyes: .open), CatArt.sit(eyes: .happy), CatArt.sit(eyes: .grumpy), CatArt.wave(0), CatArt.sleep(), CatArt.walk(1, of: 6, run: false)]
+                for (i, img) in poses.enumerated() {
+                    let r = CGRect(x: CGFloat(i) * coatW, y: y, width: coatW, height: coatW)
+                    if i < 3 { ctx.draw(CatArt.sitTail(), in: r) }
+                    ctx.draw(img, in: r)
+                }
+            }
+        }
+        CatArt.coat = savedCoat
+        save(coatsImg, "cat-coats.png")
         print("previews written to \(dir.path)")
     }
 

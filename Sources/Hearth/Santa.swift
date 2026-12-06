@@ -9,12 +9,12 @@ enum SantaFlyover {
     static func fly(over tree: NSWindow, drops: Int, onDrop: @escaping @MainActor (Int) -> Void) {
         let screen = tree.screen ?? NSScreen.main!
         let vf = screen.visibleFrame
-        let h: CGFloat = 250
-        let panel = PetPanel(size: CGSize(width: vf.width, height: h))
+        let h: CGFloat = 250 * UI.k
+        let panel = PetPanel(size: CGSize(width: vf.width, height: h), scaled: false)
         panel.setFrameOrigin(P(vf.minX, vf.maxY - h))
         panel.level = .statusBar
         panel.ignoresMouseEvents = true
-        let view = PetView(size: panel.frame.size)
+        let view = PetView(size: panel.frame.size, scaled: false)
         panel.contentView = view
         panel.orderFrontRegardless()
         active.append(panel)
@@ -22,11 +22,11 @@ enum SantaFlyover {
         let W = vf.width
         let duration: CFTimeInterval = 7.5
         let path = CGMutablePath()
-        let startX: CGFloat = -290, endX = W + 290
+        let startX: CGFloat = -290 * UI.k, endX = W + 290 * UI.k
         for i in 0...60 {
             let u = CGFloat(i) / 60
             let x = startX + (endX - startX) * u
-            let y = 110 + 22 * sin(u * .pi * 3) + 24 * u
+            let y = (110 + 22 * sin(u * .pi * 3) + 24 * u) * UI.k
             i == 0 ? path.move(to: P(x, y)) : path.addLine(to: P(x, y))
         }
 
@@ -67,7 +67,7 @@ enum SantaFlyover {
         dust.color = NSColor.white.cgColor
         trail.emitterCells = [star, dust]
         let trailPath = CGMutablePath()
-        trailPath.addPath(path, transform: CGAffineTransform(translationX: -215, y: -16))
+        trailPath.addPath(path, transform: CGAffineTransform(translationX: -215 * UI.k, y: -16 * UI.k))
         let tp = CAKeyframeAnimation(keyPath: "emitterPosition")
         tp.path = trailPath
         tp.duration = duration
@@ -78,7 +78,7 @@ enum SantaFlyover {
         view.root.addSublayer(trail)
 
         let sleigh = CALayer()
-        sleigh.bounds = CGRect(origin: .zero, size: CGSize(width: SleighArt.size.width * 2, height: SleighArt.size.height * 2))
+        sleigh.bounds = CGRect(origin: .zero, size: CGSize(width: SleighArt.size.width * 2 * UI.k, height: SleighArt.size.height * 2 * UI.k))
         sleigh.contentsScale = Art.scale
         sleigh.magnificationFilter = .nearest
         let frames = [SleighArt.frame(0), SleighArt.frame(1)]

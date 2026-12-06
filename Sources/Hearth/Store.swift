@@ -37,6 +37,27 @@ final class Store {
     var calm: Bool { get { flag("calm", default: false) } set { d.set(newValue, forKey: "calm") } }
     var hidden: Bool { get { flag("hidden", default: false) } set { d.set(newValue, forKey: "hidden") } }
     var welcomed: Bool { get { flag("welcomed", default: false) } set { d.set(newValue, forKey: "welcomed") } }
+    /// Size setting: Small draws everything at 2/3.
+    var small: Bool { get { flag("small", default: false) } set { d.set(newValue, forKey: "small") } }
+    /// Always / Now and Then (default) / Off. Carries over the old on-off switch.
+    var snowMode: SnowMode {
+        get {
+            if let raw = d.string(forKey: "snowMode"), let m = SnowMode(rawValue: raw) { return m }
+            return d.object(forKey: "snow") != nil && !d.bool(forKey: "snow") ? .off : .showers
+        }
+        set { d.set(newValue.rawValue, forKey: "snowMode") }
+    }
+    var snowHintShown: Bool { get { flag("snowHintShown", default: false) } set { d.set(newValue, forKey: "snowHintShown") } }
+    var stackHintShown: Bool { get { flag("stackHintShown", default: false) } set { d.set(newValue, forKey: "stackHintShown") } }
+    /// The cat's coat: ginger (default), midnight, smoke or snow.
+    var catCoat: String { get { d.string(forKey: "catCoat") ?? "ginger" } set { d.set(newValue, forKey: "catCoat") } }
+    /// Seconds Hearth has been running (awake and unlocked); a snowman decoration every 15 minutes.
+    var warmSeconds: Double { get { d.double(forKey: "warmSeconds") } set { d.set(newValue, forKey: "warmSeconds") } }
+    var unlocked: [String] { get { d.stringArray(forKey: "unlocked") ?? [] } set { d.set(newValue, forKey: "unlocked") } }
+    var yard: Yard {
+        get { d.data(forKey: "yard").flatMap { try? JSONDecoder().decode(Yard.self, from: $0) } ?? Yard() }
+        set { d.set(try? JSONEncoder().encode(newValue), forKey: "yard") }
+    }
 
     var openedCount: Int { get { d.integer(forKey: "opened") } set { d.set(newValue, forKey: "opened") } }
     var streak: Int { get { d.integer(forKey: "streak") } set { d.set(newValue, forKey: "streak") } }
