@@ -7,6 +7,8 @@ import AppKit
 //  • lift a smaller ball onto a bigger one to stack it; two or three balls make a snowman
 //  • click a snowman to dress it with decorations you've earned
 //  • build it near the fireplace and it slowly melts into a puddle
+//  • it also settles on top of app windows (not full-screen ones); move the window, close it, or brush the
+//    cursor through it and the snow tumbles down onto the ground or a window below
 // It snows over the whole screen and settles along the bottom edge. One transparent window holds it all;
 // flakes never catch clicks. Snow on the ground is for building near the fireplace and tree (always), and
 // elsewhere only over bare desktop, so it never steals an app's clicks.
@@ -14,7 +16,9 @@ import AppKit
 // Sizes: the weather is the same at every size (yard, speeds, cursor wind are in points); only the pixels
 // get smaller (art pixels are PX × UI.k points), and the fire's warmth shrinks with the fire.
 
-enum SnowMode: String { case always, showers, off }
+/// Always / Now and Then: it snows. Stopped: no new flakes, but the snow that's down stays to play with.
+/// Off: no snow at all (the yard is hidden and saved for later).
+enum SnowMode: String { case always, showers, still, off }
 
 /// Saved between launches. Positions are in points from the screen's left edge (same at every size);
 /// ball radii are in art pixels (snowmen scale with the size setting, like everything else).
@@ -98,6 +102,7 @@ final class SnowController: NSObject {
     private var meltTimer: Timer?
     private var warned = false
     private var observers: [NSObjectProtocol] = []
+    private var monitors: [Any] = []
 
     // dragging
     private enum Grab { case none, pendingRoll, roll(Int), carry(Int), slide(Int, CGFloat) }
@@ -105,6 +110,30 @@ final class SnowController: NSObject {
     private var downAt = CGPoint.zero
     private var moved = false
     private var dropping: [Int: (y: CGFloat, v: CGFloat)] = [:]
+
+    // snow on app windows
+    struct WindowTop { let id: CGWindowID; let frame: CGRect; let snowy: Bool }   // frame in Cocoa screen coordinates
+    /// The windows on screen, front to back. Tests swap in made-up windows.
+    var windowTops: () -> [WindowTop] = SnowController.liveWindowTops
+    private struct Ledge {
+        var x0: CGFloat, top: CGFloat                       // left end and the window's top edge (this window's coordinates)
+        var heights: [CGFloat]                              // art pixels of snow per column
+        var exposed: [Bool]                                 // columns no other window is in front of
+        let layer: CALayer
+        var dirty = true
+        var settling = false
+    }
+    private var ledges: [CGWindowID: Ledge] = [:]
+    private let ledgeMaxH = 6
+    private let ledgeInset: CGFloat = 8                     // windows have rounded top corners
+    private var lastScan: CFTimeInterval = 0
+    private var lastLedgeDraw: CFTimeInterval = 0
+    private var scanTimer: Timer?
+    private var mouseOnLedge = false
+    /// Snow knocked off a window, tumbling down.
+    private struct Clump { var p: CGPoint; var v: CGPoint; var amount: CGFloat; let layer: CALayer; var shown = CGPoint(x: -1, y: -1) }
+    private var clumps: [Clump] = []
+    private static let maxClumps = 140
 
     init(screen: NSScreen, mode: SnowMode) {
         let vf = screen.visibleFrame
@@ -152,6 +181,19 @@ final class SnowController: NSObject {
         s.tolerance = 5
         RunLoop.main.add(s, forMode: .common)
         showerTimer = s
+        // while it isn't animating, look at the windows once a second, and only if one of them has snow on it
+        let w = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.link == nil, self.mode != .off, !self.systemPaused, self.ledgeSnowy else { return }
+                self.scanWindows()
+            }
+        }
+        w.tolerance = 0.3
+        RunLoop.main.add(w, forMode: .common)
+        scanTimer = w
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: { [weak self] _ in
+            MainActor.assumeIsolated { self?.wakeIfNearLedge() }
+        }) { monitors.append(m) }
         updateShower()
     }
 
@@ -159,10 +201,13 @@ final class SnowController: NSObject {
 
     var isOff: Bool { mode == .off }
 
-    /// Always / Now and Then / Off. Off hides the whole yard (no flakes, ground or snowmen; catches nothing).
+    var isFalling: Bool { mode == .always || mode == .showers }
+
+    /// Always / Now and Then / Stopped / Off. Stopped lets the flakes in the air land and sends no more.
+    /// Off hides the whole yard (no flakes, ground or snowmen; catches nothing).
     func setMode(_ m: SnowMode) {
         mode = m
-        if m == .off { panel.orderOut(nil); DressPanel.closeAny() }
+        if m == .off { panel.orderOut(nil); DressPanel.closeAny(); dropLedges(animated: false) }
         updateShower()
     }
 
@@ -191,6 +236,7 @@ final class SnowController: NSObject {
         for i in heights.indices { heights[i] = 0 }
         groundDirty = true
         drawGround(force: true)
+        dropLedges(animated: false)
     }
 
     /// Melt every snowman and snowball (each leaves a puddle).
@@ -213,16 +259,19 @@ final class SnowController: NSObject {
         clampStacks()
         layoutStacks()
         for i in flakes.indices where flakes[i].alive { respawn(i, staggered: true) }
+        dropLedges(animated: false)
     }
 
     // MARK: running or resting
 
     private var flakesFalling: Bool { flakes.contains { $0.alive } }
     private var busy: Bool { if case .none = grab { return !dropping.isEmpty } else { return true } }
+    /// Snow tumbling off a window, or a window's snow still sliding into place.
+    private var tumbling: Bool { !clumps.isEmpty || ledges.values.contains { $0.settling } }
 
     private func updateRunning() {
         let visible = mode != .off && !systemPaused && !occluded
-        if visible && (spawning || flakesFalling || busy) { start() } else if !busy { stop() }
+        if visible && (spawning || flakesFalling || busy || tumbling) { start() } else if !busy { stop() }
     }
 
     private func start() {
@@ -258,6 +307,12 @@ final class SnowController: NSObject {
 
     private func col(_ x: CGFloat) -> Int { max(0, min(heights.count - 1, Int(x / ps))) }
     private func groundTop(_ x: CGFloat) -> CGFloat { heights.isEmpty ? 0 : heights[col(x)] * ps }
+    /// The deepest snow within a finger's width of x (art pixels): grabbing snow shouldn't need pixel aim.
+    private func snowNear(_ x: CGFloat) -> CGFloat {
+        guard !heights.isEmpty else { return 0 }
+        let c = col(x), reach = max(2, Int(10 / ps))
+        return heights[max(0, c - reach)...min(heights.count - 1, c + reach)].max() ?? 0
+    }
 
     private func drawGround(force: Bool = false) {
         let now = CACurrentMediaTime()
@@ -310,7 +365,10 @@ final class SnowController: NSObject {
         let dt = CGFloat(min(0.1, now - lastTick))
         lastTick = now
         guard dt > 0 else { return }
+        step(dt, now: now)
+    }
 
+    private func step(_ dt: CGFloat, now: CFTimeInterval) {
         // your cursor, as wind
         let m = NSEvent.mouseLocation
         let local = P(m.x - panel.frame.minX, m.y - panel.frame.minY)
@@ -319,6 +377,9 @@ final class SnowController: NSObject {
             mouseV = P(mouseV.x * 0.5 + max(-2500, min(2500, v.x)) * 0.5, mouseV.y * 0.5 + max(-2500, min(2500, v.y)) * 0.5)
         }
         mouse = local
+
+        // where the windows are (twice a second while it snows or while a window has snow)
+        if (spawning || ledgeSnowy) && now - lastScan > 0.5 { scanWindows() }
 
         let t = CGFloat(now)
         let gust = 14 * sin(t * 0.21) + 9 * sin(t * 0.53 + 2)
@@ -332,6 +393,7 @@ final class SnowController: NSObject {
         L.noActions {
             for i in flakes.indices where flakes[i].alive {
                 var f = flakes[i]
+                let fromY = f.p.y
                 f.v.x += (gust + sin(t * 1.1 + CGFloat(i) * 1.9) * 9 - f.v.x) * relax
                 f.v.y += (-f.fall - f.v.y) * relax
                 let d = hypot(f.p.x - mouse.x, f.p.y - mouse.y)
@@ -350,6 +412,14 @@ final class SnowController: NSObject {
                 }
                 flakes[i] = f
                 if let h = heat, hypot(f.p.x - h.x, f.p.y - h.y) < heatR { respawn(i, staggered: true); continue }   // melts in the warmth
+                // landed on a window?
+                if !ledges.isEmpty, let (id, c) = ledgeLanding(x: f.p.x, from: fromY, to: f.p.y) {
+                    // a soft little pile (more than on the ground, so a window shows a dusting within a minute or so)
+                    add(i % 6 == 0 ? 1.6 : 1.1, toLedge: id, at: c)
+                    respawn(i, staggered: false)
+                    if flakes[i].alive { flakes[i].p.y = panel.frame.height + 6 }
+                    continue
+                }
                 if f.p.y <= groundTop(f.p.x) {
                     let c = col(f.p.x)
                     if heights[c] < CGFloat(maxH) - 1 && zone?.contains(f.p.x) == true {
@@ -366,7 +436,11 @@ final class SnowController: NSObject {
                 let a = Float(min(1, max(0, (panel.frame.height - flakes[i].p.y) / fadeTop)))   // drift in from nowhere
                 if a != flakes[i].alpha { flakes[i].alpha = a; f.layer.opacity = a }
             }
+            brushLedges()
+            stepLedges()
+            stepClumps(dt)
         }
+        drawLedges()
 
         // the ground: steep steps slide down to their neighbours (only after snow lands or is rolled),
         // and it melts near the fire
@@ -403,8 +477,298 @@ final class SnowController: NSObject {
         }
 
         // nothing left to animate: rest (no wakeups until it snows again or you play)
-        if !spawning && !flakesFalling && !busy && !settling { stop() }
+        if !spawning && !flakesFalling && !busy && !settling && !tumbling && !mouseOnLedge { stop() }
     }
+
+    // MARK: snow on app windows
+
+    /// Every window on screen, front to back, in Cocoa screen coordinates. Only plain app windows of a decent
+    /// size catch snow; everything (menus, the Dock, panels) still counts for what's in front of what.
+    static func liveWindowTops() -> [WindowTop] {
+        guard let primary = NSScreen.screens.first,
+              let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return [] }
+        let me = getpid()
+        let full = primary.frame.size
+        return list.compactMap { info in
+            guard let pid = info[kCGWindowOwnerPID as String] as? Int32, pid != me,
+                  let id = info[kCGWindowNumber as String] as? CGWindowID,
+                  let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: bounds as CFDictionary) else { return nil }
+            let layer = info[kCGWindowLayer as String] as? Int ?? 0
+            let alpha = info[kCGWindowAlpha as String] as? Double ?? 1
+            // see-through overlays that cover a whole display (other than app windows) don't hide anything
+            if layer != 0 && r.width >= full.width && r.height >= full.height - 40 { return nil }
+            let frame = CGRect(x: r.minX, y: primary.frame.height - r.maxY, width: r.width, height: r.height)
+            return WindowTop(id: id, frame: frame, snowy: layer == 0 && alpha > 0.3 && r.width >= 160 && r.height >= 100)
+        }
+    }
+
+    private var ledgeSnowy: Bool { ledges.values.contains { $0.heights.contains { $0 > 0.2 } } }
+
+    /// Look at the windows: new ones get a snowy ledge; moved, resized from the left, minimised or closed
+    /// ones drop their snow.
+    private func scanWindows() {
+        lastScan = CACurrentMediaTime()
+        let origin = panel.frame.origin, W = panel.frame.width, H = panel.frame.height
+        var front: [CGRect] = []
+        var seen = Set<CGWindowID>()
+        for w in windowTops() {
+            let f = w.frame.offsetBy(dx: -origin.x, dy: -origin.y)
+            defer { front.append(f) }
+            let maximised = f.width >= W - 8 && f.height >= H - 40
+            guard w.snowy, !maximised, f.maxY > 60, f.maxY < H - CGFloat(ledgeMaxH) * ps, f.maxX > 0, f.minX < W else { continue }
+            seen.insert(w.id)
+            let x0 = f.minX + ledgeInset
+            let n = max(1, Int((f.width - 2 * ledgeInset) / ps))
+            var l = ledges[w.id] ?? newLedge(x0: x0, top: f.maxY, n: n)
+            if abs(l.x0 - x0) > 0.5 || abs(l.top - f.maxY) > 0.5 {
+                shakeOff(&l)
+                l.x0 = x0
+                l.top = f.maxY
+            }
+            if l.heights.count != n { resize(&l, to: n) }
+            let exposed = (0..<n).map { c -> Bool in
+                let x = x0 + (CGFloat(c) + 0.5) * ps
+                return x > 0 && x < W && !front.contains { $0.contains(P(x, f.maxY + 1)) }
+            }
+            if exposed != l.exposed { l.exposed = exposed; l.dirty = true }
+            ledges[w.id] = l
+        }
+        // gone (closed, minimised, hidden, or you switched Spaces): its snow goes with it, quietly. Snow tumbling
+        // out of thin air on the new Space would look like a glitch.
+        for id in Array(ledges.keys) where !seen.contains(id) {
+            ledges[id]!.layer.removeFromSuperlayer()
+            ledges[id] = nil
+        }
+        drawLedges(force: true)
+        if !clumps.isEmpty { updateRunning() }
+    }
+
+    private func newLedge(x0: CGFloat, top: CGFloat, n: Int) -> Ledge {
+        let layer = CALayer()
+        layer.anchorPoint = .zero
+        layer.magnificationFilter = .nearest
+        layer.zPosition = 1
+        layer.isHidden = true
+        view.layer?.addSublayer(layer)
+        return Ledge(x0: x0, top: top, heights: Array(repeating: 0, count: n), exposed: Array(repeating: true, count: n), layer: layer)
+    }
+
+    /// The window got narrower or wider: snow past the new end falls off.
+    private func resize(_ l: inout Ledge, to n: Int) {
+        if n < l.heights.count {
+            for c in n..<l.heights.count where l.heights[c] > 0.3 {
+                clump(at: P(l.x0 + (CGFloat(c) + 0.5) * ps, l.top + ps), v: P(.random(in: -30...30), .random(in: 0...40)), amount: l.heights[c])
+            }
+            l.heights = Array(l.heights.prefix(n))
+            l.exposed = Array(l.exposed.prefix(n))
+        } else {
+            l.heights += Array(repeating: 0, count: n - l.heights.count)
+            l.exposed += Array(repeating: true, count: n - l.exposed.count)
+        }
+        l.dirty = true
+    }
+
+    /// All of a window's snow tumbles off (it moved, or went away), in clumps of a few columns.
+    private func shakeOff(_ l: inout Ledge) {
+        var c = 0
+        while c < l.heights.count {
+            let group = c..<min(l.heights.count, c + 4)
+            let amount = group.reduce(CGFloat(0)) { $0 + (l.exposed[$1] ? l.heights[$1] : 0) }
+            if amount > 0.4 {
+                let x = l.x0 + (CGFloat(group.lowerBound) + 2) * ps
+                clump(at: P(x, l.top + ps), v: P(.random(in: -35...35), .random(in: 10...80)), amount: amount)
+            }
+            c += 4
+        }
+        for i in l.heights.indices { l.heights[i] = 0 }
+        l.dirty = true
+        l.settling = false
+    }
+
+    /// The highest window surface a falling thing crosses between two heights at x: (window, column).
+    private func ledgeLanding(x: CGFloat, from: CGFloat, to: CGFloat) -> (CGWindowID, Int)? {
+        var best: (CGWindowID, Int, CGFloat)?
+        for (id, l) in ledges {
+            let c = Int(floor((x - l.x0) / ps))
+            guard c >= 0, c < l.heights.count, l.exposed[c] else { continue }
+            let surface = l.top + l.heights[c] * ps
+            if from >= surface && to <= surface && surface > (best?.2 ?? -1) { best = (id, c, surface) }
+        }
+        return best.map { ($0.0, $0.1) }
+    }
+
+    /// Snow on a window piles up like the ground, except the ends: there it tumbles off the edge.
+    private func stepLedges() {
+        for id in Array(ledges.keys) {
+            guard var l = ledges[id], l.settling else { continue }
+            l.settling = false
+            let n = l.heights.count
+            for x in 0..<max(0, n - 1) {
+                let d = l.heights[x] - l.heights[x + 1]
+                if d > 1.4 { l.heights[x] -= 0.25; l.heights[x + 1] += 0.25; l.settling = true }
+                else if d < -1.4 { l.heights[x] += 0.25; l.heights[x + 1] -= 0.25; l.settling = true }
+            }
+            for (c, dir) in [(0, CGFloat(-1)), (n - 1, CGFloat(1))] where l.heights[c] > 1.5 {
+                l.heights[c] -= 0.4
+                let x = l.x0 + (c == 0 ? -ps : CGFloat(n) * ps + ps)
+                clump(at: P(x, l.top + ps), v: P(dir * .random(in: 10...40), 0), amount: 0.4)
+                l.settling = true
+            }
+            l.dirty = true
+            ledges[id] = l
+        }
+    }
+
+    /// Sweep the cursor through a window's snow and it flies off the way you pushed it.
+    private func brushLedges() {
+        mouseOnLedge = false
+        guard !ledges.isEmpty else { return }
+        let fast = hypot(mouseV.x, mouseV.y) > 120
+        for id in Array(ledges.keys) {
+            guard var l = ledges[id] else { continue }
+            let n = l.heights.count
+            guard mouse.x >= l.x0 - 12, mouse.x <= l.x0 + CGFloat(n) * ps + 12,
+                  mouse.y >= l.top - 10, mouse.y <= l.top + CGFloat(ledgeMaxH) * ps + 18,
+                  l.heights.contains(where: { $0 > 0.2 }) else { continue }
+            mouseOnLedge = true
+            guard fast else { continue }
+            let c0 = Int(floor((mouse.x - l.x0) / ps)), span = Int(16 / ps) + 1
+            let lo = max(0, c0 - span), hi = min(n - 1, c0 + span)
+            guard lo <= hi else { continue }
+            var took = false
+            var c = lo
+            while c <= hi {
+                let group = c...min(hi, c + 2)
+                let amount = group.reduce(CGFloat(0)) { $0 + (l.exposed[$1] ? l.heights[$1] : 0) }
+                if amount > 0.3 {
+                    let x = l.x0 + (CGFloat(group.lowerBound) + 1.5) * ps
+                    clump(at: P(x, l.top + ps * 1.5), v: P(mouseV.x * 0.35 + .random(in: -30...30), max(30, mouseV.y * 0.35) + .random(in: 0...70)), amount: amount)
+                    for k in group { l.heights[k] = 0 }
+                    took = true
+                }
+                c += 3
+            }
+            if took { l.dirty = true; l.settling = true; ledges[id] = l }
+        }
+    }
+
+    /// While nothing is animating, a cursor coming near a snowy window wakes the snow up so it can be brushed off.
+    private func wakeIfNearLedge() {
+        guard link == nil, mode != .off, !systemPaused, !occluded, !ledges.isEmpty else { return }
+        let m = NSEvent.mouseLocation
+        let p = P(m.x - panel.frame.minX, m.y - panel.frame.minY)
+        for l in ledges.values where p.x >= l.x0 - 12 && p.x <= l.x0 + CGFloat(l.heights.count) * ps + 12
+            && p.y >= l.top - 10 && p.y <= l.top + CGFloat(ledgeMaxH) * ps + 18 && l.heights.contains(where: { $0 > 0.2 }) {
+            mouse = p
+            start()
+            return
+        }
+    }
+
+    private func clump(at p: CGPoint, v: CGPoint, amount: CGFloat) {
+        guard clumps.count < SnowController.maxClumps else {           // too many at once: the rest lands straight away
+            if let (id, c) = ledgeLanding(x: p.x, from: p.y, to: -1) { add(amount, toLedge: id, at: c) } else { addToGround(amount, at: p.x) }
+            return
+        }
+        let l = CALayer()
+        let big = amount > 3
+        l.bounds = CGRect(x: 0, y: 0, width: (big ? 3 : 2) * ps, height: (big ? 2 : 2) * ps)
+        l.backgroundColor = NSColor(white: 1, alpha: 0.97).cgColor
+        l.zPosition = 3
+        l.position = p
+        view.layer?.addSublayer(l)
+        clumps.append(Clump(p: p, v: v, amount: amount, layer: l))
+    }
+
+    /// Clumps fall with gravity and land on a window below, or on the ground.
+    private func stepClumps(_ dt: CGFloat) {
+        guard !clumps.isEmpty else { return }
+        for k in clumps.indices.reversed() {
+            var c = clumps[k]
+            let fromY = c.p.y
+            c.v.y -= 900 * dt
+            c.v.x *= 1 - min(1, dt * 1.5)
+            c.p.x += c.v.x * dt
+            c.p.y += c.v.y * dt
+            if c.v.y < 0, let (id, col) = ledgeLanding(x: c.p.x, from: fromY, to: c.p.y) {
+                add(c.amount, toLedge: id, at: col)
+                c.layer.removeFromSuperlayer(); clumps.remove(at: k); continue
+            }
+            if c.p.y <= groundTop(c.p.x) || c.p.x < -40 || c.p.x > panel.frame.width + 40 {
+                if c.p.x >= 0 && c.p.x <= panel.frame.width { addToGround(c.amount, at: c.p.x) }
+                c.layer.removeFromSuperlayer(); clumps.remove(at: k); continue
+            }
+            let snapped = P((c.p.x / ps).rounded() * ps, (c.p.y / ps).rounded() * ps)
+            if snapped != c.shown { c.shown = snapped; c.layer.position = snapped }
+            clumps[k] = c
+        }
+    }
+
+    /// A little pile, spread over a few columns (`amount` is the total, in art-pixel columns of snow).
+    private static let spread: [(Int, CGFloat)] = [(-2, 0.1), (-1, 0.2), (0, 0.4), (1, 0.2), (2, 0.1)]
+
+    private func add(_ amount: CGFloat, toLedge id: CGWindowID, at c: Int) {
+        guard var l = ledges[id] else { return }
+        for (dk, share) in SnowController.spread where c + dk >= 0 && c + dk < l.heights.count {
+            l.heights[c + dk] = min(CGFloat(ledgeMaxH) - 1, l.heights[c + dk] + amount * share)
+        }
+        l.dirty = true
+        l.settling = true
+        ledges[id] = l
+    }
+
+    private func addToGround(_ amount: CGFloat, at x: CGFloat) {
+        guard !heights.isEmpty else { return }
+        let c = col(x)
+        for (dk, share) in SnowController.spread where c + dk >= 0 && c + dk < heights.count {
+            heights[c + dk] = min(CGFloat(maxH) - 1, heights[c + dk] + amount * share)
+        }
+        groundDirty = true
+        settling = true
+    }
+
+    /// Forget every window's snow (snow turned off, cleared, or moved to another display).
+    private func dropLedges(animated: Bool) {
+        for id in Array(ledges.keys) {
+            var l = ledges[id]!
+            if animated { shakeOff(&l) }
+            l.layer.removeFromSuperlayer()
+        }
+        ledges = [:]
+        if !animated { clumps.forEach { $0.layer.removeFromSuperlayer() }; clumps = [] }
+    }
+
+    private func drawLedges(force: Bool = false) {
+        let now = CACurrentMediaTime()
+        guard force || now - lastLedgeDraw > 0.2 else { return }
+        lastLedgeDraw = now
+        L.noActions {
+            for id in Array(ledges.keys) {
+                guard var l = ledges[id], l.dirty else { continue }
+                l.dirty = false
+                let shown = l.heights.indices.map { l.exposed[$0] ? l.heights[$0] : 0 }
+                let any = shown.contains { $0 >= 0.5 }
+                l.layer.isHidden = !any
+                if any {
+                    l.layer.contents = SnowArt.ground(shown, maxH: ledgeMaxH)
+                    l.layer.frame = CGRect(x: l.x0, y: l.top, width: CGFloat(shown.count) * ps, height: CGFloat(ledgeMaxH) * ps)
+                }
+                ledges[id] = l
+            }
+        }
+    }
+
+    // Test hooks (Hearth --snowtest)
+    func testStep(_ dt: CGFloat) { step(dt, now: CACurrentMediaTime()) }
+    func testScan() { scanWindows() }
+    var testLedgeSnow: CGFloat { ledges.values.reduce(0) { $0 + $1.heights.reduce(0, +) } }
+    var testClumps: Int { clumps.count }
+    var testGroundSnow: CGFloat { heights.reduce(0, +) }
+    var testFlakesAlive: Int { flakes.filter(\.alive).count }
+    var testLedgeCount: Int { ledges.count }
+    func testLedgeSnow(of id: CGWindowID) -> CGFloat { ledges[id]?.heights.reduce(0, +) ?? 0 }
 
     // MARK: snowballs + snowmen
 
@@ -519,7 +883,9 @@ final class SnowController: NSObject {
     private func hits(_ p: CGPoint) -> Bool {
         guard mode != .off else { return false }
         if stackAt(p) != nil { return true }
-        guard !heights.isEmpty, heights[col(p.x)] >= 1, p.y <= groundTop(p.x) + 2 else { return false }
+        // a generous strip over the snow (it's only a few pixels tall), so the first try catches it
+        let near = snowNear(p.x)
+        guard near >= 0.8, p.y <= near * ps + 16 else { return false }
         if let z = buildZone(), z.contains(p.x + panel.frame.minX) { return true }   // by the fire: always buildable
         return desktopUnder(p)
     }
@@ -555,7 +921,7 @@ final class SnowController: NSObject {
             else if b == s.balls.count - 1 { grab = .carry(i) }     // dragging the head lifts it off
             else { grab = .slide(i, p.x - CGFloat(s.x)) }
         } else {
-            grab = heights[col(p.x)] >= 1 ? .pendingRoll : .none   // a ball starts only once you actually drag
+            grab = snowNear(p.x) >= 0.8 ? .pendingRoll : .none     // a ball starts only once you actually drag
         }
         updateRunning()
     }
@@ -568,7 +934,7 @@ final class SnowController: NSObject {
         case .none: return
         case .pendingRoll:
             guard yard.stacks.count < SnowController.maxStacks else { grab = .none; return }
-            yard.stacks.append(YardStack(x: Double(downAt.x), balls: [YardBall(r: 2.5)]))
+            yard.stacks.append(YardStack(x: Double(downAt.x), balls: [YardBall(r: 3.5)]))
             addStackLayer()
             let i = yard.stacks.count - 1
             render(i)
@@ -577,7 +943,7 @@ final class SnowController: NSObject {
             mouseDragged(p0)
         case .roll(let i):
             let r = CGFloat(yard.stacks[i].balls[0].r) * ps
-            if p.y > groundTop(p.x) + r * 2 + 30 { grab = .carry(i); mouseDragged(p0); return }   // lifted
+            if p.y > groundTop(p.x) + r * 2 + 70 { grab = .carry(i); mouseDragged(p0); return }   // clearly lifted, not a wobbly drag
             roll(i, to: p.x)
         case .carry(var i):
             if yard.stacks[i].balls.count > 1 {                       // take the head off; the body keeps its clothes
@@ -633,8 +999,8 @@ final class SnowController: NSObject {
             let cx = from + (target - from) * CGFloat(k) / CGFloat(steps)
             guard sqrt(area / .pi) < 16 else { continue }
             let c = col(cx)
-            let take = min(heights[c], 1.4)
-            if take > 0 { heights[c] -= take; area += take * 1.15; groundDirty = true; settling = true }
+            let take = min(heights[c], 2)
+            if take > 0 { heights[c] -= take; area += take * 1.6; groundDirty = true; settling = true }
         }
         let r = min(16, sqrt(area / .pi))
         spin[i] -= (target - from) / max(1, r * ps)            // speckles roll the way the ball goes
@@ -897,6 +1263,95 @@ enum SnowTest {
             if secs % 15 == 0 { print("    t=\(secs)s", Store.shared.yard.stacks.map { "x=\(Int($0.x - Double(x0))) melt=\(String(format: "%.2f", $0.melt))" }) }
         }
         check(secs < 200, "beside the fire, the body melted in \(secs)s")
+
+        // a fresh yard: easier snowballs, snow on windows, stopping the snowfall
+        s.setMode(.off)
+        Store.shared.yard = Yard()
+        let s2 = SnowController(screen: screen, mode: .always)
+        s2.fireCenter = { nil }
+        s2.begin(calm: true)
+        func drag2(_ from: CGPoint, _ to: CGPoint, steps: Int = 30) {
+            s2.mouseDown(from)
+            for k in 1...steps { let u = CGFloat(k) / CGFloat(steps); s2.mouseDragged(P(from.x + (to.x - from.x) * u, from.y + (to.y - from.y) * u)) }
+            s2.mouseUp(to)
+        }
+        drag2(P(200, 4), P(380, 4))
+        check(y.stacks.count == 1 && y.stacks[0].balls[0].r >= 6, "a short drag already makes a good snowball (r=\(Int(y.stacks.first?.balls[0].r ?? 0)))")
+        drag2(P(700, 10), P(900, 70))
+        check(y.stacks.count == 2 && y.stacks[1].balls[0].r >= 6, "a drag that wobbles upward still rolls (r=\(Int(y.stacks.last?.balls[0].r ?? 0)))")
+
+        let vf = screen.visibleFrame
+        var wins = [SnowController.WindowTop(id: 1, frame: CGRect(x: vf.minX + 300, y: vf.minY + 200, width: 700, height: 300), snowy: true)]
+        s2.windowTops = { wins }
+        s2.testScan()
+        for _ in 0..<400 { s2.testStep(0.08) }
+        check(s2.testLedgeSnow > 2, "snow settles on top of an open window (\(Int(s2.testLedgeSnow)) px of snow)")
+        s2.setMode(.still)
+        for _ in 0..<300 { s2.testStep(0.08) }
+        check(s2.testFlakesAlive == 0 && !s2.isFalling, "Stop the Snowfall: the flakes in the air land and no more come")
+        let ground0 = s2.testGroundSnow, ledge0 = s2.testLedgeSnow
+        wins = [SnowController.WindowTop(id: 1, frame: CGRect(x: vf.minX + 450, y: vf.minY + 260, width: 700, height: 300), snowy: true)]
+        s2.testScan()
+        check(s2.testLedgeSnow == 0 && s2.testClumps > 0, "moving the window shakes its snow off")
+        for _ in 0..<60 { s2.testStep(0.08) }
+        check(s2.testClumps == 0 && s2.testGroundSnow > ground0 + ledge0 * 0.5,
+              "the snow tumbles down onto the ground (+\(Int(s2.testGroundSnow - ground0)) of \(Int(ledge0)), \(s2.testClumps) in the air)")
+        wins = [SnowController.WindowTop(id: 3, frame: vf, snowy: true)]
+        s2.setMode(.always)
+        s2.testScan()
+        for _ in 0..<300 { s2.testStep(0.08) }
+        check(s2.testLedgeSnow == 0, "full-screen windows don't catch snow")
+        wins = [SnowController.WindowTop(id: 4, frame: CGRect(x: vf.minX + 300, y: vf.minY + 500, width: 400, height: 200), snowy: true),
+                SnowController.WindowTop(id: 5, frame: CGRect(x: vf.minX + 100, y: vf.minY + 200, width: 900, height: 360), snowy: true)]
+        s2.testScan()
+        for _ in 0..<400 { s2.testStep(0.08) }
+        check(s2.testLedgeSnow > 2, "a window behind another still catches snow where it shows")
+
+        // edge cases
+        func win(_ id: CGWindowID, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> SnowController.WindowTop {
+            SnowController.WindowTop(id: id, frame: CGRect(x: vf.minX + x, y: vf.minY + y, width: w, height: h), snowy: true)
+        }
+        func snowFor(_ steps: Int) { for _ in 0..<steps { s2.testStep(0.08) } }
+        wins = [win(6, 200, 300, 800, 300)]
+        s2.testScan(); snowFor(400)
+        let full = s2.testLedgeSnow(of: 6)
+        wins = [win(6, 200, 300, 500, 300)]
+        s2.testScan()
+        check(s2.testLedgeSnow(of: 6) > 0 && s2.testLedgeSnow(of: 6) < full && s2.testClumps > 0,
+              "narrowing a window keeps the snow on what's left; the cut-off part falls")
+        snowFor(60)
+        let clumpsBefore = s2.testClumps
+        wins = []
+        s2.testScan()
+        check(s2.testLedgeCount == 0 && s2.testClumps <= clumpsBefore, "a window that goes away (closed, minimised, another Space) takes its snow quietly")
+        wins = [win(8, 100, 450, 1200, 300), win(7, 300, 200, 600, 300)]          // 8 is in front, covering 7's top edge
+        s2.testScan(); snowFor(400)
+        check(s2.testLedgeSnow(of: 7) == 0 && s2.testLedgeSnow(of: 8) > 2, "a window whose top is hidden behind another catches nothing there")
+        wins = [win(9, 300, vf.height - 300, 600, 300)]
+        s2.testScan()
+        check(s2.testLedgeCount == 0, "a window right under the menu bar gets no snow (there's no room to show it)")
+        wins = [win(10, -400, 300, 800, 300)]
+        s2.testScan(); snowFor(400)
+        check(s2.testLedgeSnow(of: 10) > 1, "a window half off the screen catches snow on the half you can see")
+        s2.clearGround()
+        check(s2.testLedgeSnow == 0 && s2.testGroundSnow == 0, "Clear the Snow clears windows too")
+        s2.setMode(.off)
+
+        // grabbing snow: a generous strip, but not the whole screen
+        Store.shared.yard = Yard()
+        let s3 = SnowController(screen: screen, mode: .still)
+        s3.fireCenter = { nil }
+        s3.buildZone = { vf.minX...vf.maxX }
+        s3.begin(calm: true)
+        s3.panel.orderFrontRegardless()
+        for _ in 0..<60 { s3.testStep(0.08) }
+        check(s3.testFlakesAlive == 0 && s3.testGroundSnow > 0, "starting in Stopped: no flakes, but the snow on the ground is there")
+        let gx = vf.width / 2
+        check(s3.panel.hitShape(P(gx, 14)), "a press a little above the snow still catches it")
+        check(!s3.panel.hitShape(P(gx, 60)), "a press well above the snow goes to whatever is underneath")
+        s3.clearGround()
+        check(!s3.panel.hitShape(P(gx, 4)), "no snow there: the press goes through")
+        s3.setMode(.off)
         print(failures == 0 ? "all snow checks passed" : "\(failures) snow check(s) FAILED")
     }
 }

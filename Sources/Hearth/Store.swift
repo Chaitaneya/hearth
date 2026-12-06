@@ -39,13 +39,18 @@ final class Store {
     var welcomed: Bool { get { flag("welcomed", default: false) } set { d.set(newValue, forKey: "welcomed") } }
     /// Size setting: Small draws everything at 2/3.
     var small: Bool { get { flag("small", default: false) } set { d.set(newValue, forKey: "small") } }
-    /// Always / Now and Then (default) / Off. Carries over the old on-off switch.
+    /// Always / Now and Then (default) / Stopped / Off. Carries over the old on-off switch.
     var snowMode: SnowMode {
         get {
             if let raw = d.string(forKey: "snowMode"), let m = SnowMode(rawValue: raw) { return m }
             return d.object(forKey: "snow") != nil && !d.bool(forKey: "snow") ? .off : .showers
         }
         set { d.set(newValue.rawValue, forKey: "snowMode") }
+    }
+    /// Which kind of snowfall "Let It Snow" brings back after "Stop the Snowfall".
+    var lastSnowFall: SnowMode {
+        get { d.string(forKey: "lastSnowFall").flatMap(SnowMode.init(rawValue:)).flatMap { $0 == .always || $0 == .showers ? $0 : nil } ?? .showers }
+        set { d.set(newValue.rawValue, forKey: "lastSnowFall") }
     }
     var snowHintShown: Bool { get { flag("snowHintShown", default: false) } set { d.set(newValue, forKey: "snowHintShown") } }
     var stackHintShown: Bool { get { flag("stackHintShown", default: false) } set { d.set(newValue, forKey: "stackHintShown") } }

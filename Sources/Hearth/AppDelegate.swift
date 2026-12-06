@@ -299,11 +299,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add(menu, "Call the Cat", #selector(callCat), key: "c")
         add(menu, "Bring Everything Back Here", #selector(resetPositions), key: "")
         menu.addItem(.separator())
+        add(menu, snow.isFalling ? "Stop the Snowfall" : "Let It Snow", #selector(toggleSnowfall), key: "")
         let snowItem = NSMenuItem(title: "Snow", action: nil, keyEquivalent: "")
         let sm = NSMenu()
         add(sm, "Always", #selector(snowAlways), key: "", on: store.snowMode == .always)
         add(sm, "Now and Then (a shower every 20 min)", #selector(snowShowers), key: "", on: store.snowMode == .showers)
-        add(sm, "Off", #selector(snowOff), key: "", on: store.snowMode == .off)
+        add(sm, "Stopped (keep the snow that's down)", #selector(snowStill), key: "", on: store.snowMode == .still)
+        add(sm, "Off (no snow at all)", #selector(snowOff), key: "", on: store.snowMode == .off)
         sm.addItem(.separator())
         if snow.isOff {
             let hint = NSMenuItem(title: "Turn snow on to build snowmen", action: nil, keyEquivalent: "")
@@ -388,8 +390,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func snowAlways() { setSnow(.always) }
     @objc private func snowShowers() { setSnow(.showers) }
+    @objc private func snowStill() { setSnow(.still) }
     @objc private func snowOff() { setSnow(.off) }
+    /// One click from the main menu: stop the flakes (what's down stays), or bring the last kind of snowfall back.
+    @objc private func toggleSnowfall() { setSnow(snow.isFalling ? .still : store.lastSnowFall) }
     private func setSnow(_ m: SnowMode) {
+        if m == .always || m == .showers { store.lastSnowFall = m }
         store.snowMode = m
         snow.setMode(m)
         if m != .off && !store.hidden { snow.panel.orderFrontRegardless(); MouseRouter.shared.update() }
