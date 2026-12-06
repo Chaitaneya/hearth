@@ -305,8 +305,7 @@ try {
     for (const [a, list] of Object.entries(gives)) for (const b of list) if (gives[b].includes(a)) throw new Error(`${a} and ${b} have each other`)
     eq(Object.values(got).sort(), [2, 2, 2, 2, 2], 'everyone gets exactly 2 gifts')
   })
-  await check('nobody joins after the draw; the invite still shows it\'s drawn', async () => {
-    await expectErr(await post(`/api/invite/${pair.invite_code}/join`, samTok, { display_name: 'Sam' }), 400, 'circle_drawn')
+  await check('the invite shows the circle is drawn', async () => {
     eq((await (await get(`/api/invite/${pair.invite_code}`)).json()).status, 'drawn', 'preview status')
   })
   await check('settings are locked after the draw', async () =>
@@ -334,6 +333,52 @@ try {
   })
   await check('the timer with nothing due is quiet', async () => {
     eq((await fetch(`${API}/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*`)).status, 200, 'timer ran')
+  })
+
+  // ───────── after the draw: late joins, wishes, leaving ─────────
+  const missionsOf = async (tok, id) => ((await (await get('/api/missions', tok)).json()).find((x) => x.circle.id === id) ?? { missions: [] }).missions
+  await check('a latecomer joins a drawn circle and is slotted in; opened missions stay as they were', async () => {
+    const riyaBefore = (await missionsOf(riyaTok, lit.id))[0].giftee.name
+    const r = await post(`/api/invite/${lit.invite_code}/join`, toks.Esha, { display_name: 'Esha', wish: 'tea' })
+    eq(r.status, 200, 'status'); const b = await r.json(); eq([b.late, b.joined], [true, true], 'late')
+    eq((await missionsOf(toks.Esha, lit.id)).length, 1, 'Esha has a mission')
+    eq((await missionsOf(riyaTok, lit.id))[0].giftee.name, riyaBefore, 'Riya (opened) keeps hers')
+    const all = []
+    for (const tok of [orgTok, riyaTok, daniTok, toks.Esha]) all.push((await missionsOf(tok, lit.id))[0].giftee.name)
+    eq(new Set(all).size, 4, 'everyone is gifted exactly once')
+  })
+  await check('a wish written after the draw reaches the Santa', async () => {
+    eq((await post(`/api/invite/${lit.invite_code}/join`, daniTok, { display_name: 'Dani', wish: 'a new wish after the draw' })).status, 200, 'save')
+    let seen = false
+    for (const tok of [orgTok, riyaTok, toks.Esha]) {
+      const m = (await missionsOf(tok, lit.id))[0]
+      if (m.giftee.name === 'Dani') { eq(m.giftee.wish, 'a new wish after the draw', 'wish'); seen = true }
+    }
+    if (!seen) throw new Error('nobody has Dani')
+  })
+  await check('leaving after the draw mends the loop (nobody left out)', async () => {
+    eq((await post(`/api/circles/${lit.id}/leave`, toks.Esha)).status, 200, 'leave')
+    eq((await missionsOf(toks.Esha, lit.id)).length, 0, 'Esha has no mission now')
+    const all = []
+    for (const tok of [orgTok, riyaTok, daniTok]) all.push((await missionsOf(tok, lit.id))[0].giftee.name)
+    eq(new Set(all).size, 3, 'everyone is gifted exactly once')
+    if (all.includes('Esha')) throw new Error('someone still gifts Esha')
+  })
+  await check('a circle at its minimum size can\'t lose anyone', async () => {
+    await expectErr(await post(`/api/circles/${lit.id}/leave`, daniTok), 400, 'circle_too_small')
+    await expectErr(await post(`/api/circles/${lit.id}/remove`, orgTok, { member: '00000000-0000-0000-0000-00000000000d' }), 400, 'circle_too_small')
+  })
+  await check('the organizer can remove someone after the draw (loops mended)', async () => {
+    eq((await post(`/api/invite/${pair.invite_code}/join`, samTok, { display_name: 'Sam' })).status, 200, 'Sam joins late')
+    eq((await post(`/api/circles/${pair.id}/remove`, orgTok, { member: '00000000-0000-0000-0000-00000000000c' })).status, 200, 'remove')
+    eq((await missionsOf(samTok, pair.id)).length, 0, 'Sam has no missions')
+    const got = {}
+    for (const [, tok] of five) for (const m of await missionsOf(tok, pair.id)) got[m.giftee.name] = (got[m.giftee.name] ?? 0) + 1
+    eq(Object.values(got).sort(), [2, 2, 2, 2, 2], 'everyone still gets exactly 2 gifts')
+  })
+  await check('health shows when the season ends', async () => {
+    const b = await (await get('/api/health')).json()
+    if (!String(b.flags.season_ends).startsWith('2027-01-15')) throw new Error(`season_ends: ${b.flags.season_ends}`)
   })
 } finally {
   worker.kill('SIGTERM')

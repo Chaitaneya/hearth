@@ -96,11 +96,11 @@ select pg_temp.expect_error(format($q$select public.api_leave_circle('00000000-0
 select pg_temp.ok((select (public.api_leave_circle('00000000-0000-0000-0000-0000000000b2', (v->>'id')::uuid) ->> 'left')::boolean from t where k = 'c'), 'a member can leave before the draw');
 select pg_temp.ok((select jsonb_array_length(public.api_me('00000000-0000-0000-0000-0000000000b2', 'riya@example.com') -> 'circles') = 0), 'left circles disappear from api_me');
 
--- after the draw: settings lock and new people can't join (late joiners come with the draw work)
+-- after the reveal: settings stay locked and nobody new can join (late joins during the draw: 0005 tests)
 reset role;
-update hearth.circles set status = 'drawn' where id = (select (v->>'id')::uuid from t where k = 'c');
+update hearth.circles set status = 'revealed' where id = (select (v->>'id')::uuid from t where k = 'c');
 set role service_role;
-select pg_temp.expect_error(format($q$select public.api_join_circle('00000000-0000-0000-0000-0000000000b2', %L, 'Riya')$q$, (select v->>'invite_code' from t where k = 'n')), 'circle_drawn', 'no joining after the draw (for now)');
+select pg_temp.expect_error(format($q$select public.api_join_circle('00000000-0000-0000-0000-0000000000b2', %L, 'Riya')$q$, (select v->>'invite_code' from t where k = 'n')), 'circle_drawn', 'no joining after the reveal');
 select pg_temp.expect_error(format($q$select public.api_update_circle('00000000-0000-0000-0000-0000000000a1', %L, 'X', 1, now() + interval '14 days', 'Asia/Kolkata')$q$, (select v->>'id' from t where k = 'c')), 'circle_drawn', 'settings lock at the draw');
 
 select pg_temp.ok((select (public.api_delete_circle('00000000-0000-0000-0000-0000000000a1', (v->>'id')::uuid) ->> 'deleted')::boolean from t where k = 'c'), 'organizer deletes the circle');

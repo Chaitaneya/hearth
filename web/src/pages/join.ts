@@ -26,7 +26,7 @@ function inviteCard(c: CircleCard, mine = false) {
       h('span', {}, `🎁 ${when(c.exchange_at, c.timezone)}`),
       h('span', {}, money(c.budget_amount, c.budget_currency)),
       c.gifts > 1 ? h('span', {}, `${c.gifts} gifts each`) : null,
-      h('span', {}, c.members === 1 ? '1 person so far' : `${c.members} people so far`)),
+      h('span', {}, c.members === 1 ? '1 person' : c.status === 'open' ? `${c.members} people so far` : `${c.members} people`)),
   )
 }
 
@@ -37,8 +37,9 @@ async function start(preview: CircleCard) {
 
   const { me } = await signedIn()
   const mine = me.circles.find((c) => c.id === preview.id)
-  if (!mine && preview.status !== 'open') {
-    catSays('Names have already been drawn here.', 'This circle’s Secret Santas are already picked, so it can’t take new people. Ask the organizer about next time!')
+  const late = !mine && preview.status === 'drawn' && Date.parse(preview.exchange_at) > Date.now()
+  if (!mine && preview.status !== 'open' && !late) {
+    catSays('This circle’s gift exchange is over.', 'It can’t take new people now. Ask the organizer about next time!')
     return
   }
   let view: CircleView | null = null
@@ -111,9 +112,12 @@ function chipsInput(name: string, label: string, start: string[], suggestions: s
 
 function form(c: CircleCard, me: Answers | null, myName: string, organizer: boolean) {
   const editing = !!me
+  const lateJoin = !editing && c.status === 'drawn'
   catSays(editing ? 'What would make you smile?' : 'Welcome in!', editing
     ? `Your answers for “${c.name}”. Only your Secret Santa sees them.`
-    : 'Tell your Secret Santa what you’d love. Only they see this.')
+    : lateJoin
+      ? 'Names are already drawn, but there’s room: join now and the sleigh slots you in, with a Secret Santa and a mission of your own.'
+      : 'Tell your Secret Santa what you’d love. Only they see this.')
 
   const name = h('input', { class: 'input', name: 'display_name', maxlength: 40, autocomplete: 'given-name', value: me?.display_name ?? myName, required: true })
   const wish = h('textarea', { class: 'input textarea', id: 'wish', name: 'wish', maxlength: 280, rows: 3, placeholder: WISHES[Math.floor(Math.random() * WISHES.length)] })
@@ -207,7 +211,7 @@ function shown(c: CircleCard, me: Answers, organizer: boolean, justJoined = fals
   const drawn = c.status !== 'open'
   document.querySelector('.invite')?.replaceWith(inviteCard(c, organizer))
   catSays(justJoined ? 'You’re in!' : 'You’re all set.', drawn
-    ? 'Names have been drawn. Open your mission to see who you’re gifting.'
+    ? `Names have been drawn. Open your mission to see who you’re gifting.${me.wish ? '' : ' And write your wish: your Santa sees it the moment you save it.'}`
     : `On ${when(c.draw_at, c.timezone)}, Santa’s sleigh tells you who you’re gifting. Until then, you can change your answers.`)
 
   const copy = async () => {
@@ -225,7 +229,9 @@ function shown(c: CircleCard, me: Answers, organizer: boolean, justJoined = fals
         class: 'btn btn--link', type: 'button', onclick: async () => {
           try {
             await call(`/circles/${c.id}/leave`, { method: 'POST', body: {} })
-            catSays('You left the circle.', 'If that was a mistake, open the invite link again to rejoin before names are drawn.')
+            catSays('You left the circle.', drawn
+              ? 'The sleigh re-routed your gifts, so nobody is left out. Open the invite link again to rejoin before the exchange.'
+              : 'If that was a mistake, open the invite link again to rejoin.')
             next()
           } catch (e) {
             toast(sayError(e), 4000)
@@ -243,9 +249,10 @@ function shown(c: CircleCard, me: Answers, organizer: boolean, justJoined = fals
         ...me.likes.map((l) => h('span', { class: 'tag tag--yes' }, `✓ ${l}`)),
         ...me.dislikes.map((l) => h('span', { class: 'tag tag--no' }, `✗ ${l}`))) : null),
     h('div', { class: 'row' },
-      drawn
-        ? h('a', { class: 'btn', href: '/mission' }, 'Open my mission')
-        : h('button', { class: 'btn btn--paper', type: 'button', onclick: () => form(c, me, me.display_name, organizer) }, 'Edit my answers'),
+      drawn ? h('a', { class: 'btn', href: '/mission' }, 'Open my mission') : null,
+      c.status === 'open' || c.status === 'drawn'
+        ? h('button', { class: 'btn btn--paper', type: 'button', onclick: () => form(c, me, me.display_name, organizer) }, me.wish ? 'Edit my answers' : 'Write my wish')
+        : null,
       calendarLink(c),
       organizer ? h('a', { class: 'btn btn--paper', href: `/manage/${c.id}` }, 'Manage circle') : null),
     h('h2', { class: 'sub' }, 'Get the sleigh on your Mac'),

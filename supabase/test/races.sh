@@ -26,9 +26,9 @@ read -r id code <<<"$(circle 1 2 3)"
 sleep 0.4
 out=$(q -c "set role service_role; select public.api_join_circle('$(u 4)', '$code', 'Latecomer');" 2>&1 || true)
 wait
-grep -q circle_drawn <<<"$out" || fail "join during a draw: $out"
-[[ $(members "$id") == 3 && $(missions "$id") == 3 ]] || fail "join during a draw left $(members "$id") members / $(missions "$id") missions"
-echo "  ✓ a join during the draw waits, then is told names are drawn (nobody left without a mission)"
+grep -q '"late": true' <<<"$out" || fail "join during a draw: $out"
+[[ $(members "$id") == 4 && $(missions "$id") == 4 ]] || fail "join during a draw left $(members "$id") members / $(missions "$id") missions"
+echo "  ✓ a join during the draw waits, then is slotted in (nobody left without a mission)"
 
 # 2. a join starts first; the draw arrives while it's running → the draw waits and includes them
 read -r id code <<<"$(circle 5 6 7)"
@@ -46,9 +46,9 @@ q -c "set role service_role; select public.api_join_circle('$(u 12)', '$code', '
 sleep 0.4
 out=$(q -c "set role service_role; select public.api_leave_circle('$(u 12)', '$id');" 2>&1 || true)
 wait
-grep -q circle_drawn <<<"$out" || fail "leave during a draw: $out"
-[[ $(missions "$id") == 4 ]] || fail "leave during a draw broke the loop"
-echo "  ✓ leaving during the draw is refused (the loop stays whole)"
+grep -q '"left": true' <<<"$out" || fail "leave during a draw: $out"
+[[ $(members "$id") == 3 && $(missions "$id") == 3 ]] || fail "leave during a draw: $(members "$id") members / $(missions "$id") missions"
+echo "  ✓ leaving during the draw waits, then the loop is mended around them"
 
 # 4. the organizer changes gifts each while the timer draws → the change is refused
 read -r id code <<<"$(circle 13 14 15)"

@@ -108,7 +108,7 @@ function render() {
   }
 
   // who's in
-  const remind = waiting && open
+  const remind = waiting && (open || c.status === 'drawn')
     ? h('button', {
         class: 'btn btn--link', type: 'button',
         onclick: async () => {
@@ -120,7 +120,7 @@ function render() {
   sections.push(
     h('h2', { class: 'sub' }, `Who’s in (${people.length})`),
     waiting ? h('p', { class: 'hint' }, `${waiting} ${waiting === 1 ? 'person hasn’t' : 'people haven’t'} written a wish yet. `, remind) : null,
-    h('ul', { class: 'people' }, ...people.map((p) => personRow(c, p, open))),
+    h('ul', { class: 'people' }, ...people.map((p) => personRow(c, p, open || c.status === 'drawn'))),
     h('p', { class: 'hint' }, 'You see who joined and whether they wrote a wish. Never the wish itself, and never who has whom.'),
   )
 
@@ -158,7 +158,8 @@ function personRow(c: CircleCard, p: Person, open: boolean) {
   let remove: HTMLButtonElement | null = null
   if (!p.is_me && open) {
     const b = h('button', { class: 'btn btn--link', type: 'button', 'aria-label': `Remove ${p.name}` }, 'Remove')
-    b.addEventListener('click', () => confirmInline(b, `Remove ${p.name}?`, 'Remove', async () => {
+    const q = c.status === 'drawn' ? `Remove ${p.name}? The sleigh re-routes their gifts so nobody is left out.` : `Remove ${p.name}?`
+    b.addEventListener('click', () => confirmInline(b, q, 'Remove', async () => {
       await call(`/circles/${c.id}/remove`, { body: { member: p.id } })
       toast(`${p.name} was removed.`)
       await reload()

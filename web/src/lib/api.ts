@@ -100,7 +100,9 @@ export function sayError(e: unknown): string {
     case 'not_found': return 'Couldn’t find that circle. It may have been deleted.'
     case 'bad_member': return 'Couldn’t find that person in the circle.'
     // the draw
-    case 'not_enough_people': return 'Not enough people yet. Everyone needs someone to gift who isn’t gifting them back.'
+    case 'not_enough_people': return 'Not enough people yet: 1 gift each needs at least 3 people, 2 gifts need 5, and 3 gifts need 7.'
+    case 'circle_too_small': return 'The circle would get too small for everyone to have a Secret Santa (1 gift each needs 3 people, 2 need 5, 3 need 7).'
+    case 'cant_slot_in': return 'The sleigh can’t slot you in right now without changing a mission someone has already opened. Ask the organizer, they can sort it out with you.'
     case 'already_drawn': return 'Names have already been drawn in this circle.'
     case 'mission_opened': return 'Someone has already opened their mission, so names can’t be drawn again.'
     case 'draw_failed': return 'The sleigh couldn’t draw names just now. Try again in a minute.'

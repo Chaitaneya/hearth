@@ -98,7 +98,7 @@ select pg_temp.ok((public.api_open_mission('00000000-0000-0000-0000-000000000303
 select pg_temp.expect_error(format($q$select public.api_open_mission('00000000-0000-0000-0000-000000000303', %L, 3)$q$, (select v->>'id' from t where k = 'c')), 'not_found', 'there is no third mission');
 select pg_temp.ok((select (public.api_my_circle('00000000-0000-0000-0000-000000000301', (v->>'id')::uuid) ->> 'opened')::int = 1 from t where k = 'c'), 'the organizer sees 1 opened');
 select pg_temp.expect_error(format($q$select public.api_draw_now('00000000-0000-0000-0000-000000000301', %L, true)$q$, (select v->>'id' from t where k = 'c')), 'mission_opened', 'no drawing again once someone may be shopping');
-select pg_temp.expect_error(format($q$select public.api_join_circle('00000000-0000-0000-0000-000000000306', %L, 'Late')$q$, (select v->>'invite_code' from t where k = 'c')), 'circle_drawn', 'joining closes at the draw');
+select pg_temp.ok((public.api_join_circle('00000000-0000-0000-0000-000000000306', (select v->>'invite_code' from t where k = 'c'), 'Late') ->> 'late')::boolean, 'a latecomer is slotted into a drawn circle');
 
 -- ── draw day: the timer draws what's due, and waits when there aren't enough people ──
 insert into t values ('due', public.api_create_circle('00000000-0000-0000-0000-000000000306', 'Due', 1, now() + interval '10 days', 'Asia/Kolkata'));
