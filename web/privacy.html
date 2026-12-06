@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <!--#head-->
+  <title>Privacy · Hearth</title>
+  <meta name="description" content="What Hearth stores, who can see it, and when it's deleted. In plain words.">
+</head>
+<body>
+  <!--#header-->
+  <main>
+    <article class="bubble prose">
+      <h1>Privacy, in plain words.</h1>
+      <p>Hearth is a free, independent project. It keeps as little as it can, shows it to as few people as it can, and deletes everything when the season ends.</p>
+
+      <h2>What we keep</h2>
+      <table>
+        <tr><th scope="row">About you</th><td>Your name and email. Your email is never shown to anyone.</td></tr>
+        <tr><th scope="row">In a circle</th><td>Your wish, likes and dislikes, and if you add them: a wishlist link and your LinkedIn, X or Instagram. Notes your Secret Santa writes you.</td></tr>
+        <tr><th scope="row">At the Big Fire</th><td>Your first name, your city or country, your birth year (to check you’re 16 or older) and your wish.</td></tr>
+        <tr><th scope="row">Your Mac</th><td>A random id for each Mac you connect, so Hearth can bring your gifts.</td></tr>
+      </table>
+
+      <h2>Who sees what</h2>
+      <ul>
+        <li><strong>Your Secret Santa</strong> sees your name, wish, likes, wishlist link and socials.</li>
+        <li><strong>Nobody</strong> can see who is gifting whom. Not other members, and not the organizer.</li>
+        <li><strong>The organizer</strong> sees who joined and the circle’s dates. Not your wish, notes or links.</li>
+        <li><strong>Strangers</strong> at the Big Fire see only your first name, your place and your wish. Never your email, socials or links.</li>
+        <li>Honest limit: whoever runs the database could technically look. We don’t, and it’s all deleted on January 15.</li>
+      </ul>
+
+      <h2>What we check</h2>
+      <p>Everything people write is checked before anyone else sees it: first by word lists, then by an automatic safety check. Anything can be reported, and reported text is hidden right away.</p>
+
+      <h2>Who else handles it</h2>
+      <ul>
+        <li><strong>Supabase</strong> stores the data and runs sign-in.</li>
+        <li><strong>Cloudflare</strong> serves this website, runs the safety check and the bot check.</li>
+        <li><strong>Google</strong> handles “Continue with Google”. We get your name and email, nothing else.</li>
+      </ul>
+
+      <h2>How long</h2>
+      <ul>
+        <li>Everything is deleted on <strong>January 15, 2027</strong>.</li>
+        <li>An organizer can delete their circle any time. You can delete yourself any time.</li>
+        <li>Backups are made each night, encrypted, and deleted after 7 days.</li>
+      </ul>
+
+      <h2>Never</h2>
+      <p>No ads, no selling data, no tracking cookies, no payments, no home addresses.</p>
+    </article>
+  </main>
+  <!--#footer-->
+  <script type="module" src="/src/pages/home.ts"></script>
+</body>
+</html>

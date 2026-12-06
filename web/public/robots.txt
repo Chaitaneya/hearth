@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /join/
+Disallow: /manage
+Disallow: /mission

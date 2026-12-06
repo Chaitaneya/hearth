@@ -1,0 +1,6 @@
+# Copy to .dev.vars for `npm run dev:api`. Never commit .dev.vars.
+SUPABASE_URL=https://YOUR-PROJECT-REF.supabase.co
+# Supabase → Project Settings → API Keys → "Secret keys" (sb_secret_…)
+SUPABASE_SECRET_KEY=sb_secret_xxx
+# Cloudflare Turnstile test secret (always passes). Use the real one in production.
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA

@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <!--#head-->
+  <title>Get Hearth for Mac · Hearth</title>
+  <meta name="description" content="Install Hearth on your Mac in one line, then connect it to your circles.">
+</head>
+<body>
+  <!--#header-->
+  <main>
+    <div class="bubble bubble--tail bubble--lit">
+      <i class="lit" aria-hidden="true"></i>
+      <h1>Bring the fire home.</h1>
+      <p>Open <strong>Terminal</strong> on your Mac, paste this line, and press Return. Hearth installs and opens by itself.</p>
+      <div class="code-block">
+        <code id="install"></code>
+        <button type="button" id="copy">Copy</button>
+      </div>
+      <p class="hint">Needs a Mac with Apple silicon (M1 or newer) and macOS 14 or later. Free, and it stays quiet: no sounds, almost no battery.</p>
+      <p class="hint">Rather download it? <a href="https://github.com/Chaitaneya/hearth/releases/latest">Get Hearth.zip from GitHub</a>, then right-click the app and choose Open the first time.</p>
+      <h2 style="margin-top:22px">Then connect it</h2>
+      <p>Connecting links Hearth to your circles, so Santa’s sleigh can bring your mission on draw day.</p>
+      <button class="btn btn--block" type="button" id="connect" disabled>Connect my Mac</button>
+      <p class="hint" id="connect-hint">Connecting arrives with the next Hearth update.</p>
+    </div>
+    <!--#room small-->
+  </main>
+  <!--#footer-->
+  <script type="module" src="/src/pages/connect.ts"></script>
+</body>
+</html>

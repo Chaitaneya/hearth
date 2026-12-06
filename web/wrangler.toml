@@ -1,0 +1,21 @@
+# One free Cloudflare Worker serves the whole thing:
+#   * the website (static files in ./dist, free and unlimited, never touch the Worker), and
+#   * the API under /api/* (counts toward the free 100k requests/day).
+# Lives at https://santa.hearth-christmas.workers.dev
+# Secrets (never in this file): `npx wrangler secret put SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `TURNSTILE_SECRET`.
+# Local dev reads them from .dev.vars (see .dev.vars.example).
+name = "santa"
+main = "worker/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "./dist"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+html_handling = "auto-trailing-slash"
+not_found_handling = "404-page"
+
+[observability]
+enabled = true

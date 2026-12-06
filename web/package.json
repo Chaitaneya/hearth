@@ -1,0 +1,28 @@
+{
+  "name": "hearth-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "dev:api": "vite build && wrangler dev --port 8787",
+    "build": "vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p worker/tsconfig.json --noEmit",
+    "preview": "vite build && wrangler dev --port 8787",
+    "deploy": "vite build && wrangler deploy"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261202.1",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.1",
+    "wrangler": "^4.171.0"
+  },
+  "dependencies": {
+    "@fontsource/jacquard-12": "^5.3.0",
+    "@fontsource/jersey-10": "^5.3.0",
+    "@fontsource/newsreader": "^5.3.0",
+    "@supabase/auth-js": "^2.120.0",
+    "jose": "^6.2.19",
+    "three": "^0.187.0"
+  }
+}

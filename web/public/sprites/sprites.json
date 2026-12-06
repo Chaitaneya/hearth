@@ -1,0 +1,609 @@
+{
+  "anchors" : {
+    "cat.feetY" : [
+      9
+    ],
+    "cat.sitHead" : [
+      75,
+      62
+    ],
+    "fire.flame" : [
+      84,
+      120,
+      96,
+      90
+    ],
+    "fire.flare" : [
+      72,
+      54,
+      120,
+      156
+    ],
+    "fire.hit" : [
+      33,
+      60,
+      198,
+      165
+    ],
+    "tree.light0" : [
+      73.5,
+      241.5,
+      0
+    ],
+    "tree.light1" : [
+      94.5,
+      247.5,
+      2
+    ],
+    "tree.light10" : [
+      166.5,
+      208.5,
+      0
+    ],
+    "tree.light11" : [
+      94.5,
+      154.5,
+      2
+    ],
+    "tree.light12" : [
+      115.5,
+      163.5,
+      4
+    ],
+    "tree.light13" : [
+      133.5,
+      166.5,
+      1
+    ],
+    "tree.light14" : [
+      154.5,
+      163.5,
+      3
+    ],
+    "tree.light15" : [
+      106.5,
+      115.5,
+      0
+    ],
+    "tree.light16" : [
+      121.5,
+      124.5,
+      2
+    ],
+    "tree.light17" : [
+      139.5,
+      124.5,
+      4
+    ],
+    "tree.light2" : [
+      115.5,
+      253.5,
+      4
+    ],
+    "tree.light3" : [
+      136.5,
+      256.5,
+      1
+    ],
+    "tree.light4" : [
+      157.5,
+      256.5,
+      3
+    ],
+    "tree.light5" : [
+      178.5,
+      253.5,
+      0
+    ],
+    "tree.light6" : [
+      82.5,
+      199.5,
+      2
+    ],
+    "tree.light7" : [
+      103.5,
+      205.5,
+      4
+    ],
+    "tree.light8" : [
+      124.5,
+      211.5,
+      1
+    ],
+    "tree.light9" : [
+      145.5,
+      211.5,
+      3
+    ],
+    "tree.slot0" : [
+      72,
+      300,
+      1
+    ],
+    "tree.slot1" : [
+      168,
+      300,
+      1
+    ],
+    "tree.slot2" : [
+      120,
+      309,
+      2
+    ],
+    "tree.slot3" : [
+      42,
+      327,
+      3
+    ],
+    "tree.slot4" : [
+      99,
+      330,
+      3
+    ],
+    "tree.slot5" : [
+      153,
+      327,
+      3
+    ],
+    "tree.slot6" : [
+      204,
+      324,
+      3
+    ],
+    "tree.star" : [
+      120,
+      42
+    ]
+  },
+  "lightColors" : [
+    "#FFE08A",
+    "#FF6A6A",
+    "#8CFFA8",
+    "#7CC4FF",
+    "#FFB347"
+  ],
+  "px" : 3,
+  "sprites" : {
+    "cat-paws" : {
+      "file" : "cat-paws.png",
+      "frames" : 2,
+      "h" : 40,
+      "pixel" : true,
+      "ptH" : 120,
+      "ptW" : 120,
+      "w" : 40
+    },
+    "cat-shadow" : {
+      "file" : "cat-shadow.png",
+      "frames" : 1,
+      "h" : 40,
+      "pixel" : true,
+      "ptH" : 120,
+      "ptW" : 120,
+      "w" : 40
+    },
+    "cat-sit" : {
+      "file" : "cat-sit.png",
+      "frames" : 1,
+      "h" : 40,
+      "pixel" : true,
+      "ptH" : 120,
+      "ptW" : 120,
+      "w" : 40
+    },
+    "cat-sit-blink" : {
+      "file" : "cat-sit-blink.png",
+      "frames" : 1,
+      "h" : 40,
+      "pixel" : true,
+      "ptH" : 120,
+      "ptW" : 120,
+      "w" : 40
+    },
+    "cat-sit-happy" : {
+      "file" : "cat-sit-happy.png",
+      "frames" : 1,
+      "h" : 40,
+      "pixel" : true,
+      "ptH" : 120,
+      "ptW" : 120,
+      "w" : 40
+    },
+    "cat-sit-sleepy" : {
+      "file" : "cat-sit-sleepy.png",
+      "frames" : 1,
+      "h" : 40,
+      "pixel" : true,
+      "ptH" : 120,
+      "ptW" : 120,
+      "w" : 40
+    },
+    "cat-sleep" : {
+      "file" : "cat-sleep.png",
+      "frames" : 1,
+      "h" : 40,
+      "pixel" : true,
+      "ptH" : 120,
+      "ptW" : 120,
+      "w" : 40
+    },
+    "cat-tail" : {
+      "file" : "cat-tail.png",
+      "frames" : 1,
+      "h" : 40,
+      "pixel" : true,
+      "ptH" : 120,
+      "ptW" : 120,
+      "w" : 40
+    },
+    "cat-walk" : {
+      "file" : "cat-walk.png",
+      "frames" : 6,
+      "h" : 40,
+      "pixel" : true,
+      "ptH" : 120,
+      "ptW" : 120,
+      "w" : 40
+    },
+    "cat-wave" : {
+      "file" : "cat-wave.png",
+      "frames" : 2,
+      "h" : 40,
+      "pixel" : true,
+      "ptH" : 120,
+      "ptW" : 120,
+      "w" : 40
+    },
+    "fire-base" : {
+      "file" : "fire-base.png",
+      "frames" : 1,
+      "h" : 80,
+      "pixel" : true,
+      "ptH" : 240,
+      "ptW" : 264,
+      "w" : 88
+    },
+    "fire-flame" : {
+      "file" : "fire-flame.png",
+      "frames" : 12,
+      "h" : 30,
+      "pixel" : true,
+      "ptH" : 90,
+      "ptW" : 96,
+      "w" : 32
+    },
+    "fire-flare" : {
+      "file" : "fire-flare.png",
+      "frames" : 12,
+      "h" : 52,
+      "pixel" : true,
+      "ptH" : 156,
+      "ptW" : 120,
+      "w" : 40
+    },
+    "fire-logs" : {
+      "file" : "fire-logs.png",
+      "frames" : 1,
+      "h" : 80,
+      "pixel" : true,
+      "ptH" : 240,
+      "ptW" : 264,
+      "w" : 88
+    },
+    "gift-0" : {
+      "file" : "gift-0.png",
+      "frames" : 1,
+      "h" : 20,
+      "pixel" : true,
+      "ptH" : 60,
+      "ptW" : 45,
+      "w" : 15
+    },
+    "gift-0-body" : {
+      "file" : "gift-0-body.png",
+      "frames" : 1,
+      "h" : 11,
+      "pixel" : true,
+      "ptH" : 33,
+      "ptW" : 45,
+      "w" : 15
+    },
+    "gift-0-lid" : {
+      "file" : "gift-0-lid.png",
+      "frames" : 1,
+      "h" : 10,
+      "pixel" : true,
+      "ptH" : 30,
+      "ptW" : 45,
+      "w" : 15
+    },
+    "gift-1" : {
+      "file" : "gift-1.png",
+      "frames" : 1,
+      "h" : 20,
+      "pixel" : true,
+      "ptH" : 60,
+      "ptW" : 54,
+      "w" : 18
+    },
+    "gift-1-body" : {
+      "file" : "gift-1-body.png",
+      "frames" : 1,
+      "h" : 11,
+      "pixel" : true,
+      "ptH" : 33,
+      "ptW" : 54,
+      "w" : 18
+    },
+    "gift-1-lid" : {
+      "file" : "gift-1-lid.png",
+      "frames" : 1,
+      "h" : 10,
+      "pixel" : true,
+      "ptH" : 30,
+      "ptW" : 54,
+      "w" : 18
+    },
+    "gift-2" : {
+      "file" : "gift-2.png",
+      "frames" : 1,
+      "h" : 18,
+      "pixel" : true,
+      "ptH" : 54,
+      "ptW" : 48,
+      "w" : 16
+    },
+    "gift-2-body" : {
+      "file" : "gift-2-body.png",
+      "frames" : 1,
+      "h" : 9,
+      "pixel" : true,
+      "ptH" : 27,
+      "ptW" : 48,
+      "w" : 16
+    },
+    "gift-2-lid" : {
+      "file" : "gift-2-lid.png",
+      "frames" : 1,
+      "h" : 10,
+      "pixel" : true,
+      "ptH" : 30,
+      "ptW" : 48,
+      "w" : 16
+    },
+    "gift-3" : {
+      "file" : "gift-3.png",
+      "frames" : 1,
+      "h" : 17,
+      "pixel" : true,
+      "ptH" : 51,
+      "ptW" : 48,
+      "w" : 16
+    },
+    "gift-3-body" : {
+      "file" : "gift-3-body.png",
+      "frames" : 1,
+      "h" : 8,
+      "pixel" : true,
+      "ptH" : 24,
+      "ptW" : 48,
+      "w" : 16
+    },
+    "gift-3-lid" : {
+      "file" : "gift-3-lid.png",
+      "frames" : 1,
+      "h" : 10,
+      "pixel" : true,
+      "ptH" : 30,
+      "ptW" : 48,
+      "w" : 16
+    },
+    "gift-4" : {
+      "file" : "gift-4.png",
+      "frames" : 1,
+      "h" : 18,
+      "pixel" : true,
+      "ptH" : 54,
+      "ptW" : 45,
+      "w" : 15
+    },
+    "gift-4-body" : {
+      "file" : "gift-4-body.png",
+      "frames" : 1,
+      "h" : 9,
+      "pixel" : true,
+      "ptH" : 27,
+      "ptW" : 45,
+      "w" : 15
+    },
+    "gift-4-lid" : {
+      "file" : "gift-4-lid.png",
+      "frames" : 1,
+      "h" : 10,
+      "pixel" : true,
+      "ptH" : 30,
+      "ptW" : 45,
+      "w" : 15
+    },
+    "gift-5" : {
+      "file" : "gift-5.png",
+      "frames" : 1,
+      "h" : 17,
+      "pixel" : true,
+      "ptH" : 51,
+      "ptW" : 51,
+      "w" : 17
+    },
+    "gift-5-body" : {
+      "file" : "gift-5-body.png",
+      "frames" : 1,
+      "h" : 8,
+      "pixel" : true,
+      "ptH" : 24,
+      "ptW" : 51,
+      "w" : 17
+    },
+    "gift-5-lid" : {
+      "file" : "gift-5-lid.png",
+      "frames" : 1,
+      "h" : 10,
+      "pixel" : true,
+      "ptH" : 30,
+      "ptW" : 51,
+      "w" : 17
+    },
+    "gift-6" : {
+      "file" : "gift-6.png",
+      "frames" : 1,
+      "h" : 20,
+      "pixel" : true,
+      "ptH" : 60,
+      "ptW" : 51,
+      "w" : 17
+    },
+    "gift-6-body" : {
+      "file" : "gift-6-body.png",
+      "frames" : 1,
+      "h" : 11,
+      "pixel" : true,
+      "ptH" : 33,
+      "ptW" : 51,
+      "w" : 17
+    },
+    "gift-6-lid" : {
+      "file" : "gift-6-lid.png",
+      "frames" : 1,
+      "h" : 10,
+      "pixel" : true,
+      "ptH" : 30,
+      "ptW" : 51,
+      "w" : 17
+    },
+    "gift-7" : {
+      "file" : "gift-7.png",
+      "frames" : 1,
+      "h" : 18,
+      "pixel" : true,
+      "ptH" : 54,
+      "ptW" : 54,
+      "w" : 18
+    },
+    "gift-7-body" : {
+      "file" : "gift-7-body.png",
+      "frames" : 1,
+      "h" : 9,
+      "pixel" : true,
+      "ptH" : 27,
+      "ptW" : 54,
+      "w" : 18
+    },
+    "gift-7-lid" : {
+      "file" : "gift-7-lid.png",
+      "frames" : 1,
+      "h" : 10,
+      "pixel" : true,
+      "ptH" : 30,
+      "ptW" : 54,
+      "w" : 18
+    },
+    "gift-8" : {
+      "file" : "gift-8.png",
+      "frames" : 1,
+      "h" : 20,
+      "pixel" : true,
+      "ptH" : 60,
+      "ptW" : 51,
+      "w" : 17
+    },
+    "gift-8-body" : {
+      "file" : "gift-8-body.png",
+      "frames" : 1,
+      "h" : 11,
+      "pixel" : true,
+      "ptH" : 33,
+      "ptW" : 51,
+      "w" : 17
+    },
+    "gift-8-lid" : {
+      "file" : "gift-8-lid.png",
+      "frames" : 1,
+      "h" : 10,
+      "pixel" : true,
+      "ptH" : 30,
+      "ptW" : 51,
+      "w" : 17
+    },
+    "gift-9" : {
+      "file" : "gift-9.png",
+      "frames" : 1,
+      "h" : 21,
+      "pixel" : true,
+      "ptH" : 63,
+      "ptW" : 57,
+      "w" : 19
+    },
+    "gift-9-body" : {
+      "file" : "gift-9-body.png",
+      "frames" : 1,
+      "h" : 12,
+      "pixel" : true,
+      "ptH" : 36,
+      "ptW" : 57,
+      "w" : 19
+    },
+    "gift-9-lid" : {
+      "file" : "gift-9-lid.png",
+      "frames" : 1,
+      "h" : 10,
+      "pixel" : true,
+      "ptH" : 30,
+      "ptW" : 57,
+      "w" : 19
+    },
+    "sleigh" : {
+      "file" : "sleigh.png",
+      "frames" : 2,
+      "h" : 30,
+      "pixel" : true,
+      "ptH" : 90,
+      "ptW" : 252,
+      "w" : 84
+    },
+    "tree" : {
+      "file" : "tree.png",
+      "frames" : 1,
+      "h" : 110,
+      "pixel" : true,
+      "ptH" : 330,
+      "ptW" : 240,
+      "w" : 80
+    },
+    "tree-light" : {
+      "file" : "tree-light.png",
+      "frames" : 5,
+      "h" : 3,
+      "pixel" : true,
+      "ptH" : 9,
+      "ptW" : 9,
+      "w" : 3
+    },
+    "tree-lights" : {
+      "file" : "tree-lights.png",
+      "frames" : 1,
+      "h" : 110,
+      "pixel" : true,
+      "ptH" : 330,
+      "ptW" : 240,
+      "w" : 80
+    },
+    "tree-star" : {
+      "file" : "tree-star.png",
+      "frames" : 1,
+      "h" : 13,
+      "pixel" : true,
+      "ptH" : 39,
+      "ptW" : 39,
+      "w" : 13
+    }
+  }
+}

@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <!--#head-->
+  <title>Hearth · Secret Santa, by the fire</title>
+  <meta name="description" content="A cozy cabin on every Mac in your team. On draw day, Santa’s sleigh tells everyone who they’re gifting. Free Secret Santa for teams and friends.">
+  <meta property="og:title" content="Hearth · Secret Santa, by the fire">
+  <meta property="og:description" content="A cozy cabin on every Mac in your team. On draw day, Santa’s sleigh tells everyone who they’re gifting.">
+</head>
+<body class="home">
+  <!--#header-->
+
+  <div class="world" id="world" aria-hidden="true">
+    <div class="world__fallback"><!--#room--></div>
+  </div>
+
+  <main class="story">
+    <section class="ch ch--hero is-active" data-ch="0">
+      <div class="ch__panel">
+        <p class="kicker">Secret Santa for teams on Mac · free</p>
+        <h1 class="display">Secret Santa,<br>by the fire.</h1>
+        <p class="lede">A tiny cabin, a crackling fire and a cat in a Santa hat live on every Mac in your circle. On draw day, Santa’s sleigh flies across the screen and drops a gift: who you’re gifting.</p>
+        <div class="ctas">
+          <a class="btn" href="/start">Start a circle</a>
+          <a class="btn btn--ghost" href="/fire">Join the Big Fire</a>
+        </div>
+        <p class="psst"><span class="psst--mouse">Psst: wave your cursor through the snow, or click the sky.</span><span class="psst--touch">Psst: drag your finger through the snow, or tap the sky.</span></p>
+      </div>
+      <a class="scroll-cue" href="#cabin"><span>Come in from the cold</span><i aria-hidden="true"></i></a>
+    </section>
+
+    <section class="ch" id="cabin" data-ch="1">
+      <div class="ch__panel">
+        <p class="kicker">On your Mac</p>
+        <h2 class="display">A little cabin on every Mac.</h2>
+        <p>The fireplace, the tree and the cat sit quietly on top of your apps all December, like a snow globe on your desk. No sounds. Almost no battery.</p>
+      </div>
+    </section>
+
+    <section class="ch" data-ch="2">
+      <div class="ch__panel">
+        <p class="kicker">Inside</p>
+        <h2 class="display">Come in, get warm.</h2>
+        <p>Tap the fire and it roars. Shake the tree for snow. Pet the cat a few times and see what happens. Open a gift, too.</p>
+        <p class="nudge">Go on, tap something in the room.</p>
+      </div>
+    </section>
+
+    <section class="ch" data-ch="3">
+      <div class="ch__panel">
+        <p class="kicker">Draw day</p>
+        <h2 class="display">The sleigh drops your mission.</h2>
+        <p>Everyone in the circle finds a gift under their tree at the same moment: who they’re Secret Santa for, what that person wishes for, and the budget. Nobody can peek, not even the organizer.</p>
+        <div class="mission" data-mission aria-live="polite">
+          <span class="mission__tag">Example mission</span>
+          <p class="mission__lead">You’re Secret Santa for</p>
+          <p class="mission__name">Riya</p>
+          <p class="mission__wish">“a really good book and a long, lazy Sunday”</p>
+          <p class="mission__meta"><span>Loves: coffee, plants</span><span>Not: candles</span><span>Budget ₹1,000</span><span>Exchange Fri 18 Dec</span></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="ch" data-ch="4">
+      <div class="ch__panel">
+        <p class="kicker">The Big Fire</p>
+        <h2 class="display">Not in a circle? Leave a wish for a stranger.</h2>
+        <p>Your wish floats up like a lantern and lands under someone’s tree, somewhere in the world. First name and city only. Never your socials.</p>
+        <p class="ticker" aria-live="off"><span data-ticker>“to see real snow for the first time” · Omar, Cairo</span></p>
+        <div class="ctas"><a class="btn" href="/fire">Send a wish</a></div>
+      </div>
+    </section>
+
+    <section class="ch ch--end" data-ch="5">
+      <div class="ch__panel">
+        <h2 class="display">Light your circle tonight.</h2>
+        <ol class="steps">
+          <li><b>Start a circle.</b> Pick the exchange day, a budget, and how many gifts each person gives.</li>
+          <li><b>Share one link</b> in Slack or WhatsApp. Everyone writes a wish.</li>
+          <li><b>The sleigh does the rest:</b> missions on draw day, the reveal on exchange day.</li>
+        </ol>
+        <div class="ctas">
+          <a class="btn" href="/start">Start a circle</a>
+          <a class="btn btn--ghost" href="/connect">Get Hearth for Mac</a>
+        </div>
+        <p class="fineprint">Free. Got an invite link? Open it, it takes you straight to your circle. Everything is deleted on January 15.</p>
+      </div>
+    </section>
+  </main>
+
+  <!--#footer-->
+
+  <div class="gift-card" role="dialog" aria-label="An example gift" hidden>
+    <span class="gift-card__tag">Example</span>
+    <h2>A wish from a stranger</h2>
+    <p class="gift-card__who" data-who></p>
+    <p class="gift-card__wish" data-wish></p>
+    <p class="gift-card__note">On Hearth, gifts like this land under the tree on your Mac.</p>
+    <div class="row">
+      <button class="btn btn--paper" type="button">Close</button>
+      <a href="/fire">Leave your own wish</a>
+    </div>
+  </div>
+
+  <script type="module" src="/src/pages/home.ts"></script>
+</body>
+</html>
