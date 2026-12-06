@@ -8,6 +8,7 @@
     "build": "vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p worker/tsconfig.json --noEmit",
     "preview": "vite build && wrangler dev --port 8787",
+    "local": "bash test/run-local.sh",
     "deploy": "vite build && wrangler deploy"
   },
   "devDependencies": {

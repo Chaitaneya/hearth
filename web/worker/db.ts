@@ -1,6 +1,9 @@
 import type { Config } from './env'
 import { HttpError } from './http'
 
+// Most short codes are things the person can fix (400); these few mean something else.
+const STATUS: Record<string, number> = { not_found: 404, invite_not_found: 404, not_organizer: 403, blocked: 403 }
+
 /**
  * Calls one of the `public.api_*` database functions through Supabase's REST endpoint, with the secret
  * key. Tables themselves are unreachable (private schema + row-level security).
@@ -29,7 +32,8 @@ export async function rpc<T>(cfg: Config, fn: `api_${string}`, args: Record<stri
     /* not JSON */
   }
   // Our functions raise short codes for things the person can fix (see 0001_init.sql).
-  if (err.code === '22023' && err.message) throw new HttpError(400, err.message)
+  if (err.message === 'slow_down') throw new HttpError(429, 'slow_down')
+  if (err.code === '22023' && err.message) throw new HttpError(STATUS[err.message] ?? 400, err.message)
   if (err.code === '22001') throw new HttpError(400, 'too_long', { max: Number(err.details) || undefined })
   if (err.code === '23514' || err.code === '23505') throw new HttpError(400, 'not_allowed')
   console.error('db error', fn, res.status, err.code, err.message)

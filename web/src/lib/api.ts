@@ -59,6 +59,45 @@ export function sayError(e: unknown): string {
     case 'too_long': return `That's a little long. Keep it under ${(e as ApiError).extra.max ?? 'the limit'} characters.`
     case 'not_set_up': return "Hearth's server isn't connected to its database yet."
     case 'db_unavailable': return 'Hearth is having trouble saving right now. Try again in a minute.'
+    case 'slow_down': return 'That’s a lot at once. Wait a few minutes, then try again.'
+    case 'paused': return 'New circles and joins are paused for a little while. Try again later.'
+    case 'blocked': return 'This account can’t use Hearth.'
+    case 'no_profile': return 'Sign in again to continue.'
+    case 'try_again': return 'That didn’t go through. Try again.'
+    // starting and changing a circle
+    case 'too_many_circles': return 'You already have 5 circles going. Delete one first.'
+    case 'bad_gifts': return 'Pick 1, 2 or 3 gifts each.'
+    case 'bad_timezone': return 'Pick a time zone from the list.'
+    case 'exchange_at_required':
+    case 'bad_exchange_at': return 'Pick a day and a time for the gift exchange.'
+    case 'bad_draw_at': return 'Pick a day and a time for drawing names.'
+    case 'exchange_too_soon': return 'The exchange needs to be at least 2½ days away, so there’s time to join and to buy a gift.'
+    case 'exchange_too_late': return 'Hearth’s season ends on 15 January. Pick an exchange day before then.'
+    case 'draw_too_late': return 'Names need to be drawn at least 2 days before the exchange, so there’s time to shop.'
+    case 'draw_too_soon': return 'Names can be drawn from an hour from now. Pick a later time.'
+    case 'bad_budget': return 'The budget needs a whole number and a currency.'
+    case 'bad_reveal': return 'Pick how people find out who their Santa was.'
+    // joining
+    case 'invite_not_found': return 'This invite link doesn’t work anymore. Ask whoever sent it for a fresh one.'
+    case 'circle_drawn': return 'Names have already been drawn in this circle, so that can’t change now.'
+    case 'circle_full': return 'This circle is full (2,000 people).'
+    case 'display_name_required': return 'Type a name so your Santa knows who you are.'
+    case 'too_many_chips': return 'Up to 3 in each list.'
+    case 'bad_chip': return 'Keep each one short (up to 24 letters).'
+    case 'please_rephrase': return 'The elves can’t pass that wording. Could you say it another way?'
+    case 'wish_has_link': return 'Links go in the wishlist box, not in the wish.'
+    case 'wish_has_contact': return 'Leave out phone numbers and emails. Your Santa finds you through the circle.'
+    case 'unknown_shop': return 'That wishlist isn’t from a shop Hearth knows. Amazon, Flipkart, Myntra, Etsy, Nykaa and other big shops work.'
+    case 'bad_wishlist': return 'That wishlist link doesn’t look right. Copy it again from the shop.'
+    case 'bad_linkedin': return 'That LinkedIn doesn’t look right. Paste your profile link (linkedin.com/in/…).'
+    case 'bad_x': return 'That X handle doesn’t look right. Try @yourname.'
+    case 'bad_instagram': return 'That Instagram handle doesn’t look right. Try @yourname.'
+    case 'not_allowed': return 'Something in there isn’t allowed. Check your answers and try again.'
+    // organizer tools
+    case 'not_organizer': return 'Only the person who started this circle can do that.'
+    case 'organizer_cannot_leave': return 'You started this circle, so you can’t leave it. You can delete it instead.'
+    case 'not_found': return 'Couldn’t find that circle. It may have been deleted.'
+    case 'bad_member': return 'Couldn’t find that person in the circle.'
     default: return 'Something went wrong on our side. Try again in a minute.'
   }
 }

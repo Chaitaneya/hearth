@@ -1,14 +1,43 @@
 import { verifyUser } from './auth'
+import {
+  createCircle, deleteCircle, joinCircle, leaveCircle, myCircle, newInvite, previewInvite, removeMember, updateCircle,
+} from './circles'
 import { rpc } from './db'
 import { config, type Config, type Env } from './env'
 import { fail, HttpError, json, readJson } from './http'
 
-type Handler = (req: Request, cfg: Config) => Promise<Response>
+type Handler = (req: Request, cfg: Config, ...params: string[]) => Promise<Response>
 
-const routes: Record<string, Handler> = {
-  'GET /api/health': health,
-  'GET /api/me': me,
-  'POST /api/me/name': setName,
+// `:x` matches one path segment and is passed to the handler in order.
+const routes: [method: string, path: string, handler: Handler][] = [
+  ['GET', '/api/health', health],
+  ['GET', '/api/me', me],
+  ['POST', '/api/me/name', setName],
+  ['POST', '/api/circles', createCircle],
+  ['GET', '/api/circles/:id', myCircle],
+  ['POST', '/api/circles/:id/settings', updateCircle],
+  ['POST', '/api/circles/:id/leave', leaveCircle],
+  ['POST', '/api/circles/:id/new-invite', newInvite],
+  ['POST', '/api/circles/:id/remove', removeMember],
+  ['DELETE', '/api/circles/:id', deleteCircle],
+  ['GET', '/api/invite/:code', previewInvite],
+  ['POST', '/api/invite/:code/join', joinCircle],
+]
+const table = routes.map(([method, path, handler]) => ({
+  method,
+  handler,
+  re: new RegExp(`^${path.replace(/:[a-z]+/g, '([^/]+)')}$`),
+}))
+
+function route(method: string, path: string): { handler: Handler; params: string[] } | 'wrong_method' | null {
+  let seen = false
+  for (const r of table) {
+    const m = r.re.exec(path)
+    if (!m) continue
+    seen = true
+    if (r.method === method) return { handler: r.handler, params: m.slice(1).map(decodeURIComponent) }
+  }
+  return seen ? 'wrong_method' : null
 }
 
 export default {
@@ -17,14 +46,20 @@ export default {
     // Static files never reach here (run_worker_first only covers /api/*), but stay safe if routing changes.
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(req)
 
-    const handler = routes[`${req.method} ${url.pathname}`]
-    if (!handler) return fail(404, 'not_found')
+    let found: ReturnType<typeof route>
+    try {
+      found = route(req.method, url.pathname)
+    } catch {
+      return fail(404, 'not_found') // bad %-escape in the path
+    }
+    if (found === 'wrong_method') return fail(405, 'wrong_method')
+    if (!found) return fail(404, 'not_found')
 
     const cfg = config(env)
     if (!cfg) return fail(503, 'not_set_up')
 
     try {
-      return await handler(req, cfg)
+      return await found.handler(req, cfg, ...found.params)
     } catch (e) {
       if (e instanceof HttpError) return fail(e.status, e.code, e.extra)
       console.error('unhandled', req.method, url.pathname, e)
