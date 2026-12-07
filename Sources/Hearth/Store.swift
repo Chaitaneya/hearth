@@ -11,6 +11,14 @@ struct Gift: Codable, Identifiable, Equatable {
     var sleptSeconds: Double
     /// The real person this gift is from (nil = a note from Santa himself).
     var sender: Sender? = nil
+    /// A Secret Santa mission brought by the sleigh (opens the mission card instead of a note).
+    var mission: MissionRef? = nil
+}
+
+struct MissionRef: Codable, Equatable {
+    var circle: String
+    var loop: Int
+    var key: String
 }
 
 /// Tiny persistence layer on top of UserDefaults.
@@ -52,6 +60,10 @@ final class Store {
         get { d.string(forKey: "lastSnowFall").flatMap(SnowMode.init(rawValue:)).flatMap { $0 == .always || $0 == .showers ? $0 : nil } ?? .showers }
         set { d.set(newValue.rawValue, forKey: "lastSnowFall") }
     }
+    /// Secret Santa: the last sync (so the menu works offline), the name it knows, missions already delivered here.
+    var santaCache: Data? { get { d.data(forKey: "santaCache") } set { d.set(newValue, forKey: "santaCache") } }
+    var santaName: String? { get { d.string(forKey: "santaName") } set { d.set(newValue, forKey: "santaName") } }
+    var deliveredMissions: [String] { get { d.stringArray(forKey: "deliveredMissions") ?? [] } set { d.set(newValue, forKey: "deliveredMissions") } }
     var snowHintShown: Bool { get { flag("snowHintShown", default: false) } set { d.set(newValue, forKey: "snowHintShown") } }
     var stackHintShown: Bool { get { flag("stackHintShown", default: false) } set { d.set(newValue, forKey: "stackHintShown") } }
     /// The cat's coat: ginger (default), midnight, smoke or snow.

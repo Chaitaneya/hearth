@@ -60,7 +60,7 @@ select public.api_delete_circle('00000000-0000-0000-0000-0000000000a1', (v->>'id
 -- ── the invite link ──
 select pg_temp.ok((public.api_circle_preview(upper((select v->>'invite_code' from t where k = 'c'))) ->> 'organizer') = 'Olivia', 'preview by code (any case) shows the organizer');
 select pg_temp.ok(not (public.api_circle_preview((select v->>'invite_code' from t where k = 'c')) ? 'invite_code'), 'preview does not leak anything private');
-select pg_temp.expect_error($q$select public.api_circle_preview('nope-nope-0000')$q$, 'invite_not_found', 'unknown code');
+select pg_temp.ok(public.api_circle_preview('nope-nope-0000') ->> 'error' = 'invite_not_found', 'unknown code');
 select pg_temp.expect_error(format($q$select public.api_circle_preview(%L, 'ip1') from generate_series(1, 61)$q$, (select v->>'invite_code' from t where k = 'c')), 'slow_down', 'guessing codes in bulk is slowed down');
 
 -- ── joining, and editing your answers ──
@@ -86,7 +86,7 @@ select pg_temp.ok((select public.api_my_circle('00000000-0000-0000-0000-00000000
 -- ── organizer tools ──
 insert into t values ('n', (select public.api_new_invite('00000000-0000-0000-0000-0000000000a1', (v->>'id')::uuid) from t where k = 'c'));
 select pg_temp.ok((select (select v->>'invite_code' from t where k = 'n') <> (select v->>'invite_code' from t where k = 'c')), 'new link rotates the code');
-select pg_temp.expect_error(format($q$select public.api_circle_preview(%L)$q$, (select v->>'invite_code' from t where k = 'c')), 'invite_not_found', 'old link stops working');
+select pg_temp.ok((select public.api_circle_preview(v->>'invite_code') ->> 'error' = 'invite_not_found' from t where k = 'c'), 'old link stops working');
 select pg_temp.expect_error(format($q$select public.api_new_invite('00000000-0000-0000-0000-0000000000b2', %L)$q$, (select v->>'id' from t where k = 'c')), 'not_organizer', 'only the organizer rotates links');
 select pg_temp.ok((select (public.api_update_circle('00000000-0000-0000-0000-0000000000a1', (v->>'id')::uuid, 'College Gang 2026', 1,
   now() + interval '14 days', 'Europe/London', null, null, null, 'both_agree') ->> 'reveal') = 'both_agree' from t where k = 'c'), 'organizer changes settings before the draw');

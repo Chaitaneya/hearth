@@ -2,7 +2,7 @@ import type { Config } from './env'
 import { HttpError } from './http'
 
 // Most short codes are things the person can fix (400); these few mean something else.
-const STATUS: Record<string, number> = { not_found: 404, invite_not_found: 404, not_organizer: 403, blocked: 403 }
+const STATUS: Record<string, number> = { not_found: 404, invite_not_found: 404, not_organizer: 403, blocked: 403, device_unknown: 401 }
 
 /**
  * Calls one of the `public.api_*` database functions through Supabase's REST endpoint, with the secret
@@ -23,7 +23,14 @@ export async function rpc<T>(cfg: Config, fn: `api_${string}`, args: Record<stri
     body: JSON.stringify(args),
   })
   const text = await res.text()
-  if (res.ok) return (text ? JSON.parse(text) : null) as T
+  if (res.ok) {
+    const data = text ? JSON.parse(text) : null
+    // Lookups that can be guessed answer {"error": …} instead of raising (so the attempt still counts toward limits)
+    if (data && typeof data === 'object' && !Array.isArray(data) && typeof data.error === 'string' && Object.keys(data).length === 1) {
+      throw new HttpError(STATUS[data.error] ?? 400, data.error)
+    }
+    return data as T
+  }
 
   let err: { code?: string; message?: string; details?: string } = {}
   try {

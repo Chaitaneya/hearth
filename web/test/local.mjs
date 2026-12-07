@@ -1,6 +1,9 @@
 // The local stack behind test/run-local.sh: fake Supabase + `wrangler dev` on :8790, three people
 // (Olivia, Riya, Arjun), and one line per person to paste in the browser console to be signed in as them.
 import { spawn } from 'node:child_process'
+import { writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { psql, startFakeSupabase } from './fake-supabase.mjs'
 
 const SECRET = 'sb_secret_local_only'
@@ -31,6 +34,8 @@ for (const p of people) {
 }
 // For scripted browser checks: every session in one line.
 console.log(`SESSIONS ${JSON.stringify(sessions)}`)
+// …and in a temp file, for scripts that drive the local stack (local test sign-ins for this fake server only)
+writeFileSync(join(tmpdir(), 'hearth-local-sessions.json'), JSON.stringify(sessions))
 
 const worker = spawn('npx', ['wrangler', 'dev', '--port', '8790',
   '--var', `SUPABASE_URL:http://127.0.0.1:54410`, '--var', `SUPABASE_SECRET_KEY:${SECRET}`,

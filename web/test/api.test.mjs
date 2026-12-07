@@ -380,6 +380,58 @@ try {
     const b = await (await get('/api/health')).json()
     if (!String(b.flags.season_ends).startsWith('2027-01-15')) throw new Error(`season_ends: ${b.flags.season_ends}`)
   })
+
+  // ───────── Connect my Mac ─────────
+  const dev = (method, path, token, body) => fetch(API + path, {
+    method, headers: { ...(token ? { authorization: `Device ${token}` } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  })
+  let macToken, connect
+  await check('connecting needs sign-in on the website', async () => expectErr(await post('/api/connect/start', null), 401, 'signed_out'))
+  await check('the website gets a code and a hearth:// link', async () => {
+    const r = await post('/api/connect/start', orgTok); eq(r.status, 200, 'status'); connect = await r.json()
+    if (!/^[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/.test(connect.code)) throw new Error('code ' + connect.code)
+    eq(connect.link, `hearth://connect?code=${connect.code.replace('-', '')}`, 'link')
+  })
+  await check('the Mac trades the code (typed sloppily) for a key', async () => {
+    const r = await dev('POST', '/api/connect/finish', null, { code: ` ${connect.code.toLowerCase()} `, label: 'Olivia’s MacBook Air' })
+    eq(r.status, 200, 'status'); const b = await r.json()
+    if (!/^[A-Za-z0-9_-]{43}$/.test(b.token)) throw new Error('token ' + b.token)
+    eq(b.name, 'Olivia', 'name'); macToken = b.token
+  })
+  await check('a code works once; nonsense codes are refused', async () => {
+    await expectErr(await dev('POST', '/api/connect/finish', null, { code: connect.code }), 400, 'code_invalid')
+    await expectErr(await dev('POST', '/api/connect/finish', null, { code: 'nope' }), 400, 'code_invalid')
+  })
+  let synced
+  await check('the Mac syncs: name, circles, missions (only its own)', async () => {
+    await expectErr(await dev('GET', '/api/device/sync'), 401, 'device_unknown')
+    await expectErr(await dev('GET', '/api/device/sync', 'x'.repeat(43)), 401, 'device_unknown')
+    const r = await dev('GET', '/api/device/sync', macToken); eq(r.status, 200, 'status'); synced = await r.json()
+    eq(synced.name, 'Olivia', 'name')
+    if (!synced.circles.length || !synced.missions.length) throw new Error('nothing synced')
+    if (JSON.stringify(synced).includes('santa')) throw new Error('santa leaked')
+  })
+  await check('opening a mission on the Mac counts as opened', async () => {
+    const m = synced.missions.find((x) => x.missions.some((y) => !y.opened))
+    const loop = m.missions.find((y) => !y.opened).loop
+    eq((await dev('POST', '/api/device/open', macToken, { circle: m.circle.id, loop })).status, 200, 'open')
+    const again = await (await dev('GET', '/api/device/sync', macToken)).json()
+    eq(again.missions.find((x) => x.circle.id === m.circle.id).missions.find((y) => y.loop === loop).opened, true, 'opened')
+  })
+  await check('the website lists your Macs and can disconnect one', async () => {
+    const list = await (await get('/api/devices', orgTok)).json()
+    eq([list.length, list[0].label], [1, 'Olivia’s MacBook Air'], 'list')
+    eq((await get('/api/devices', riyaTok)).status, 200, 'others see their own (empty) list')
+    eq((await post(`/api/devices/${list[0].id}/revoke`, orgTok)).status, 200, 'revoke')
+    await expectErr(await dev('GET', '/api/device/sync', macToken), 401, 'device_unknown')
+  })
+  await check('a Mac can disconnect itself', async () => {
+    const c = await (await post('/api/connect/start', orgTok)).json()
+    const t2 = (await (await dev('POST', '/api/connect/finish', null, { code: c.code })).json()).token
+    eq((await dev('POST', '/api/device/disconnect', t2)).status, 200, 'disconnect')
+    await expectErr(await dev('GET', '/api/device/sync', t2), 401, 'device_unknown')
+  })
 } finally {
   worker.kill('SIGTERM')
   fake.close()

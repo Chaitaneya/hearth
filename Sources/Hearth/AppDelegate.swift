@@ -40,6 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         cat.onRampage = { [unowned self] in self.catRampage() }
         tree.onOpen = { [unowned self] gift, frame in
+            if let m = gift.mission { self.openMission(circle: m.circle, loop: m.loop, near: frame); return }
             self.store.recordOpen()
             QuoteCard.show(note: Quotes.note(for: gift), gift: gift, near: frame, level: self.level(+2))
         }
@@ -56,6 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         setupStatusItem()
         observeSystem()
 
+        setupSecretSanta()
         sleepWatcher = SleepWatcher { [weak self] secs in self?.santaVisit(slept: secs) }
         scheduleReturn()
 
@@ -159,7 +161,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         for (name, paused) in [(NSWorkspace.screensDidSleepNotification, true), (NSWorkspace.screensDidWakeNotification, false),
                                (NSWorkspace.sessionDidResignActiveNotification, true), (NSWorkspace.sessionDidBecomeActiveNotification, false)] {
             observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.setPaused(paused) }
+                MainActor.assumeIsolated {
+                    self?.setPaused(paused)
+                    if !paused { SecretSanta.shared.sync() }          // woke or unlocked: check for missions
+                }
             })
         }
         for p in panels {
@@ -179,6 +184,169 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         self.paused = paused
         for p in panels { if let r = p.contentView?.layer { paused ? L.pause(r) : L.resume(r) } }
         snow.setPaused(paused || store.hidden)
+    }
+
+    // MARK: Secret Santa (Connect my Mac)
+
+    private func setupSecretSanta() {
+        let santa = SecretSanta.shared
+        santa.onNewMissions = { [unowned self] list in self.deliverMissions(list) }
+        santa.onDisconnected = { [unowned self] in
+            Toast.show("This Mac was disconnected from Secret Santa.", icon: nil, near: self.cat.panel.frame, level: self.level(+2))
+        }
+        santa.start()
+    }
+
+    /// hearth://connect?code=… from the website's "Connect my Mac".
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls {
+            if let code = SecretSanta.code(from: url) { connect(code: code) }
+        }
+    }
+
+    private func connect(code: String) {
+        Task { @MainActor in
+            do {
+                let name = try await SecretSanta.shared.connect(code: code)
+                let hi = name.map { "Connected! Hi \($0) 👋" } ?? "Connected! 👋"
+                Toast.show("\(hi) Your missions will arrive here on draw day.", icon: nil, near: self.cat.panel.frame, level: self.level(+2))
+                self.cat.goToFire(after: 0)
+            } catch let e as SantaError {
+                self.alert("Couldn’t connect this Mac", e.message)
+            } catch {
+                self.alert("Couldn’t connect this Mac", SantaError.offline.message)
+            }
+        }
+    }
+
+    /// The sleigh brings new missions: a special flyover, one red-and-gold gift per mission.
+    private func deliverMissions(_ list: [(SantaCircle, SantaMission)]) {
+        guard !store.hidden, !paused else { return }              // they'll come at the next sync
+        var used = Set(store.gifts.map(\.slot))
+        var gifts: [Gift] = []
+        for (c, m) in list {
+            let key = SecretSanta.key(c, m)
+            guard !store.gifts.contains(where: { $0.mission?.key == key }) else { continue }
+            guard let slot = [4, 5, 3, 6, 2, 0, 1].first(where: { !used.contains($0) }) else {
+                // no room under the tree: it's still in the menu
+                store.deliveredMissions.append(key)
+                Toast.show("Your Secret Santa mission is here! Open it from the menu: Secret Santa → \(m.giftee.name).",
+                           icon: nil, near: tree.panel.frame, level: level(+2))
+                continue
+            }
+            used.insert(slot)
+            gifts.append(Gift(seed: UInt64.random(in: 1...UInt64.max), rarity: .legendary, arrived: Date(), slot: slot,
+                              sleptSeconds: 0, sender: nil, mission: MissionRef(circle: c.id, loop: m.loop, key: key)))
+        }
+        guard !gifts.isEmpty else { return }
+        SantaFlyover.fly(over: tree.panel, drops: gifts.count) { [weak self] k in
+            guard let self, k < gifts.count else { return }
+            self.store.addGift(gifts[k])
+            self.tree.addGift(gifts[k], animated: true)
+            if let key = gifts[k].mission?.key { self.store.deliveredMissions.append(key) }
+            if k == 0 {
+                Toast.show("The sleigh brought your Secret Santa mission! 🎅 Open the red gift.", icon: nil, near: self.tree.panel.frame, level: self.level(+2))
+            }
+        }
+    }
+
+    private func openMission(circle: String, loop: Int, near frame: CGRect) {
+        guard let s = SecretSanta.shared.last, let (c, m) = s.mission(circle: circle, loop: loop) else {
+            alert("This mission changed", "Your circle changed after names were drawn, so this gift is out of date. Hearth will bring the new one at the next sync.")
+            SecretSanta.shared.sync(force: true)
+            return
+        }
+        let total = s.missions.first { $0.circle.id == circle }?.missions.count ?? 1
+        MissionCard.show(circle: c, mission: m, total: total, near: frame, level: level(+2))
+        SecretSanta.shared.markOpened(circle: circle, loop: loop)
+    }
+
+    private func addSecretSantaMenu(_ menu: NSMenu) {
+        let item = NSMenuItem(title: "Secret Santa", action: nil, keyEquivalent: "")
+        let sm = NSMenu()
+        let santa = SecretSanta.shared
+        if !santa.isConnected {
+            let info = NSMenuItem(title: "Connect this Mac to get your missions here", action: nil, keyEquivalent: "")
+            info.isEnabled = false
+            sm.addItem(info)
+            add(sm, "Connect on the Website…", #selector(openConnectPage), key: "")
+            add(sm, "Enter Connect Code…", #selector(enterCode), key: "")
+        } else {
+            let who = NSMenuItem(title: "Connected" + (store.santaName.map { " as \($0)" } ?? ""), action: nil, keyEquivalent: "")
+            who.isEnabled = false
+            sm.addItem(who)
+            let s = santa.last
+            if let s, !s.circles.isEmpty {
+                sm.addItem(.separator())
+                for c in s.circles {
+                    let missions = s.missions.first { $0.circle.id == c.id }?.missions ?? []
+                    if missions.isEmpty {
+                        let when = c.status == "open" ? "names drawn \(SantaFormat.day(c.draw_at, zone: c.timezone))" : "waiting for the sleigh"
+                        let i = NSMenuItem(title: "\(c.name) · \(when)", action: nil, keyEquivalent: "")
+                        i.isEnabled = false
+                        sm.addItem(i)
+                    } else {
+                        for m in missions {
+                            let i = NSMenuItem(title: "\(c.name) · you’re gifting \(m.giftee.name)", action: #selector(openMissionFromMenu(_:)), keyEquivalent: "")
+                            i.target = self
+                            i.representedObject = [c.id, String(m.loop)]
+                            sm.addItem(i)
+                        }
+                    }
+                }
+            } else {
+                let none = NSMenuItem(title: "No circles yet", action: nil, keyEquivalent: "")
+                none.isEnabled = false
+                sm.addItem(none)
+            }
+            sm.addItem(.separator())
+            add(sm, "Sync Now", #selector(syncNow), key: "")
+            add(sm, "Open My Circles on the Website", #selector(openMissionPage), key: "")
+            add(sm, "Disconnect This Mac…", #selector(disconnectMac), key: "")
+        }
+        item.submenu = sm
+        menu.addItem(item)
+    }
+
+    @objc private func openConnectPage() { NSWorkspace.shared.open(SecretSanta.base.appendingPathComponent("connect")) }
+    @objc private func openMissionPage() { NSWorkspace.shared.open(SecretSanta.base.appendingPathComponent("mission")) }
+    @objc private func syncNow() { SecretSanta.shared.sync(force: true) }
+    @objc private func openMissionFromMenu(_ item: NSMenuItem) {
+        guard let v = item.representedObject as? [String], v.count == 2, let loop = Int(v[1]) else { return }
+        openMission(circle: v[0], loop: loop, near: tree.panel.frame)
+    }
+    @objc private func enterCode() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Enter your connect code"
+        a.informativeText = "On the website, sign in and click Connect my Mac. Type the 8-letter code it shows (it works for 10 minutes)."
+        let field = NSTextField(frame: CGRect(x: 0, y: 0, width: 220, height: 24))
+        field.placeholderString = "ABCD-EFGH"
+        field.font = NSFont.monospacedSystemFont(ofSize: 15, weight: .medium)
+        a.accessoryView = field
+        a.addButton(withTitle: "Connect")
+        a.addButton(withTitle: "Cancel")
+        a.window.initialFirstResponder = field
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let code = field.stringValue.uppercased().filter { $0.isLetter || $0.isNumber }
+        guard code.count == 8 else { alert("That code doesn’t look right", "Codes have 8 letters and numbers, like ABCD-EFGH."); return }
+        connect(code: code)
+    }
+    @objc private func disconnectMac() {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Disconnect this Mac?"
+        a.informativeText = "Missions stop arriving here. Your circles and your fireplace stay as they are, and you can connect again any time."
+        a.addButton(withTitle: "Disconnect")
+        a.addButton(withTitle: "Cancel")
+        if a.runModal() == .alertFirstButtonReturn { SecretSanta.shared.disconnect() }
+    }
+    private func alert(_ title: String, _ text: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = title
+        a.informativeText = text
+        a.runModal()
     }
 
     // MARK: Snow, snowmen and decorations
@@ -295,6 +463,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         stats.isEnabled = false
         menu.addItem(stats)
         menu.addItem(.separator())
+        addSecretSantaMenu(menu)
+        menu.addItem(.separator())
         add(menu, "Send Santa Now", #selector(sendSanta), key: "s")
         add(menu, "Call the Cat", #selector(callCat), key: "c")
         add(menu, "Bring Everything Back Here", #selector(resetPositions), key: "")
@@ -385,7 +555,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func toggleHidden() {
         store.hidden.toggle()
-        if store.hidden { panels.forEach { $0.orderOut(nil) }; snow.panel.orderOut(nil); DressPanel.closeAny() } else { showAll() }
+        if store.hidden { panels.forEach { $0.orderOut(nil) }; snow.panel.orderOut(nil); DressPanel.closeAny() } else { showAll(); SecretSanta.shared.sync(force: true) }
         snow.setPaused(paused || store.hidden)
     }
     @objc private func snowAlways() { setSnow(.always) }

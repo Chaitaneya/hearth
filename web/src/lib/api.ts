@@ -105,6 +105,8 @@ export function sayError(e: unknown): string {
     case 'cant_slot_in': return 'The sleigh can’t slot you in right now without changing a mission someone has already opened. Ask the organizer, they can sort it out with you.'
     case 'already_drawn': return 'Names have already been drawn in this circle.'
     case 'mission_opened': return 'Someone has already opened their mission, so names can’t be drawn again.'
+    case 'code_invalid': return 'That code didn’t work. Codes last 10 minutes: get a fresh one and try again.'
+    case 'device_unknown': return 'This Mac isn’t connected any more. Connect it again from the website.'
     case 'draw_failed': return 'The sleigh couldn’t draw names just now. Try again in a minute.'
     default: return 'Something went wrong on our side. Try again in a minute.'
   }

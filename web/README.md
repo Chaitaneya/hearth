@@ -26,6 +26,12 @@ API (all JSON, signed-in calls send `Authorization: Bearer <Supabase token>`):
 | `POST /api/circles/:id/settings` · `/new-invite` · `/remove` · `/leave` · `DELETE /api/circles/:id` | organizer tools, leaving |
 | `POST /api/circles/:id/draw` | organizer draws names early, or again (`{"redraw": true}`) while nobody has opened their mission |
 | `GET /api/missions` · `POST /api/missions/:id/open` | your own giftee(s); mark one opened |
+| `POST /api/connect/start` · `GET /api/devices` · `POST /api/devices/:id/revoke` | Connect my Mac (website): a one-time code, your Macs, disconnect |
+| `POST /api/connect/finish` · `GET /api/device/sync` · `POST /api/device/open` · `POST /api/device/disconnect` | the Mac app, with `Authorization: Device <key>` |
+
+Connect my Mac: the website makes an 8-character code (10 minutes) and opens `hearth://connect?code=…`; the app trades it
+for a device key kept in the Keychain and syncs on launch, wake, unlock and every 6 hours. Test the Mac side against the
+local stack: `HEARTH_API=http://localhost:8790 .build/debug/Hearth --santatest <code>`.
 
 Draw day: a cron trigger (every 5 minutes, `wrangler.toml`) calls `api_draw_due`, which draws every circle whose
 draw time has come. The draw itself runs in the database (`0003_draw.sql`), in one transaction, and is checked

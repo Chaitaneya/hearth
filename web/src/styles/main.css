@@ -694,3 +694,6 @@ body[data-ch='2'] .display, body[data-ch='3'] .display { color: #ffe3b0; text-sh
 .gift-btn__box::after { right: 8px; }
 @keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
 @media (prefers-reduced-motion: reduce) { .mission--pop, .gift-btn:hover .gift-btn__box { animation: none; } }
+
+/* ───────── /connect ───────── */
+.connect-code { margin: 6px 0 !important; font: 400 54px/1 var(--pixel) !important; letter-spacing: 0.12em; color: var(--ink) !important; }

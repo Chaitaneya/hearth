@@ -193,6 +193,8 @@ struct GiftLook {
 
 enum GiftArt {
     static func look(for gift: Gift) -> GiftLook {
+        // a Secret Santa mission: hat red, gold ribbon, a size up
+        if gift.mission != nil { return GiftLook(wrap: 0xC8202E, ribbon: 0xFFD84A, pattern: 3, wp: 16, hp: 12) }
         var r = Rand(gift.seed)
         switch gift.rarity {
         case .common:

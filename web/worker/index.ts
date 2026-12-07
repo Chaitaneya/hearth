@@ -4,6 +4,7 @@ import {
   removeMember, updateCircle,
 } from './circles'
 import { rpc } from './db'
+import { connectFinish, connectStart, deviceDisconnect, deviceOpen, deviceSync, myDevices, revokeDevice } from './devices'
 import { config, type Config, type Env } from './env'
 import { fail, HttpError, json, readJson } from './http'
 
@@ -25,6 +26,13 @@ const routes: [method: string, path: string, handler: Handler][] = [
   ['GET', '/api/invite/:code', previewInvite],
   ['POST', '/api/invite/:code/join', joinCircle],
   ['GET', '/api/missions', myMissions],
+  ['POST', '/api/connect/start', connectStart],
+  ['POST', '/api/connect/finish', connectFinish],
+  ['GET', '/api/devices', myDevices],
+  ['POST', '/api/devices/:id/revoke', revokeDevice],
+  ['GET', '/api/device/sync', deviceSync],
+  ['POST', '/api/device/open', deviceOpen],
+  ['POST', '/api/device/disconnect', deviceDisconnect],
   ['POST', '/api/missions/:id/open', openMission],
 ]
 const table = routes.map(([method, path, handler]) => ({
