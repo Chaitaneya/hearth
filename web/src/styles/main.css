@@ -218,7 +218,7 @@ main {
   background: url(/sprites/cat-wave.png) 0 0 / 200% 100% no-repeat;
   animation: wave 0.5s steps(2) infinite;
 }
-@keyframes wave { to { background-position-x: -200%; } }
+@keyframes wave { to { background-position-x: 200%; } }   /* 2 frames: 0% then 100% */
 .cat--wave .cat__wave { display: block; }
 .cat--wave .cat__sit, .cat--wave .cat__blink, .cat--wave .cat__tail { display: none; }
 
