@@ -146,7 +146,9 @@ enum DeviceKey {
     private static var legacyQuery: [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: name]
     }
-    private static let askedKey = "secretSantaKeychainAsked"
+    /// Set once the person has answered the dialog (Deny). 1.3 used "secretSantaKeychainAsked", written *before* the
+    /// dialog, so a dialog that closed unanswered (Hearth quit) never came back; that older flag is ignored now.
+    private static let answeredKey = "secretSantaKeychainAnswered"
 
     /// Keychain calls with macOS's dialogs switched off: they answer "not allowed" instead of asking.
     private static func quietly<T>(_ f: () -> T) -> T {
@@ -166,6 +168,14 @@ enum DeviceKey {
 
     enum Move: Equatable { case nothing, moved, declined }
 
+    /// After a quiet look: ask only if there's a key macOS won't hand over silently, and the person hasn't said no.
+    static func shouldAsk(quiet st: OSStatus, answered: Bool) -> Bool {
+        st != errSecSuccess && st != errSecItemNotFound && !answered
+    }
+    /// Only a real answer counts. Deny comes back as "auth failed" or "cancelled"; anything else (no dialog could be
+    /// shown, say the screen was locked) means: try again next launch.
+    static func isAnswer(_ st: OSStatus) -> Bool { st == errSecAuthFailed || st == errSecUserCanceled }
+
     /// Runs off the main thread, so Hearth carries on even while macOS asks. First a quiet look: no old key, or one
     /// this build may read, needs no dialog at all. Only if macOS insists does it ask, and only ever once: `asking`
     /// runs first (to say why), then the dialog. Answering Allow is enough; the key leaves the Keychain right after.
@@ -176,13 +186,17 @@ enum DeviceKey {
             if st == errSecItemNotFound { return done(.nothing) }
             if token == nil {
                 let d = UserDefaults.standard
-                guard !d.bool(forKey: askedKey) else { return done(.nothing) }
-                d.set(true, forKey: askedKey)
+                guard shouldAsk(quiet: st, answered: d.bool(forKey: answeredKey)) else { return done(.nothing) }
                 asking()
                 Thread.sleep(forTimeInterval: 1.5)                  // let the explanation show first
-                (st, token) = readLegacy()                          // the one dialog
+                (st, token) = readLegacy()                          // the dialog. If Hearth quits now, nothing below runs
+                if token == nil {
+                    guard isAnswer(st) else { return done(.nothing) }
+                    d.set(true, forKey: answeredKey)
+                    return done(.declined)
+                }
             }
-            guard let token else { return done(.declined) }
+            guard let token else { return done(.nothing) }
             save(token)
             quietly { _ = SecItemDelete(legacyQuery as CFDictionary) }
             done(load() == token ? .moved : .declined)
@@ -197,8 +211,8 @@ enum DeviceKey {
         SecItemAdd(q as CFDictionary, nil)
     }
     static func legacyStatusForTest() -> OSStatus { quietly { readLegacy().0 } }
-    static func forgetAskedForTest() { UserDefaults.standard.removeObject(forKey: askedKey) }
-    static var askedForTest: Bool { UserDefaults.standard.bool(forKey: askedKey) }
+    static func forgetAskedForTest() { UserDefaults.standard.removeObject(forKey: answeredKey) }
+    static func setAnsweredForTest() { UserDefaults.standard.set(true, forKey: answeredKey) }
 }
 
 enum SantaError: Error {
@@ -253,7 +267,10 @@ final class SecretSanta {
         DeviceKey.moveOutOfKeychain(asking: {
             DispatchQueue.main.async { MainActor.assumeIsolated { SecretSanta.shared.onKeychainAsk?() } }
         }, done: { result in
-            DispatchQueue.main.async { MainActor.assumeIsolated { if result == .moved { SecretSanta.shared.sync(force: true) } } }
+            DispatchQueue.main.async { MainActor.assumeIsolated {
+                if result == .moved { SecretSanta.shared.sync(force: true) }
+                if result == .declined { SecretSanta.shared.onDisconnected?() }      // says so, and how to connect again
+            } }
         })
         let t = Timer(timeInterval: 6 * 3600, repeats: true) { _ in MainActor.assumeIsolated { SecretSanta.shared.sync() } }
         t.tolerance = 600

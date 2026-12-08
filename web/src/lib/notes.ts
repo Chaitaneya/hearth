@@ -302,7 +302,7 @@ export function mailbox(b: Mailbox): HTMLElement {
   if (!b.notes.length && !b.muted_loops.length) {
     box.append(h('p', { class: 'note' }, 'If your Secret Santa writes to you, their notes arrive here in the morning.'))
   }
-  for (const loop of b.muted_loops) {
+  for (const loop of open ? b.muted_loops : []) {   // after the exchange there's nothing to turn back on
     const on = h('button', { class: 'btn btn--link', type: 'button' }, 'Turn them back on')
     on.addEventListener('click', async () => {
       on.setAttribute('disabled', '')

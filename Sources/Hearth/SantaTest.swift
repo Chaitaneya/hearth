@@ -157,9 +157,21 @@ enum KeyTest {
         cli(["add-generic-password", "-s", "app.hearth.cozy", "-a", account, "-w", "other-build-key"])
         let quiet = DeviceKey.legacyStatusForTest()
         check(quiet != errSecSuccess && quiet != errSecItemNotFound, "a key from another build is noticed without a dialog (status \(quiet))")
-        UserDefaults.standard.set(true, forKey: "secretSantaKeychainAsked")
+        DeviceKey.setAnsweredForTest()
         let (r3, asked3) = move()
-        check(r3 == .nothing && !asked3 && DeviceKey.load() == nil, "once asked, never asked again")
+        check(r3 == .nothing && !asked3 && DeviceKey.load() == nil, "once answered (Deny), never asked again")
+        DeviceKey.forgetAskedForTest()
+        // the decisions, on their own (the dialog itself can't be clicked in a test)
+        check(DeviceKey.shouldAsk(quiet: quiet, answered: false), "a key macOS won't hand over: ask (once)")
+        check(!DeviceKey.shouldAsk(quiet: quiet, answered: true), "…but not after a Deny")
+        check(!DeviceKey.shouldAsk(quiet: errSecSuccess, answered: false) && !DeviceKey.shouldAsk(quiet: errSecItemNotFound, answered: false),
+              "readable or no key at all: no dialog")
+        UserDefaults.standard.set(true, forKey: "secretSantaKeychainAsked")
+        check(DeviceKey.shouldAsk(quiet: quiet, answered: UserDefaults.standard.bool(forKey: "secretSantaKeychainAnswered")),
+              "1.3's early 'asked' note no longer stops it (a dialog that closed unanswered comes back)")
+        UserDefaults.standard.removeObject(forKey: "secretSantaKeychainAsked")
+        check(DeviceKey.isAnswer(errSecAuthFailed) && DeviceKey.isAnswer(errSecUserCanceled), "Deny counts as an answer")
+        check(!DeviceKey.isAnswer(errSecInteractionNotAllowed), "no dialog shown (locked screen) doesn't count")
         cli(["delete-generic-password", "-s", "app.hearth.cozy", "-a", account])
 
         DeviceKey.save("key-three")
@@ -167,5 +179,58 @@ enum KeyTest {
         check(DeviceKey.load() == nil && !FileManager.default.fileExists(atPath: DeviceKey.file.path), "disconnecting removes the file")
         DeviceKey.forgetAskedForTest()
         print(failures == 0 ? "all key checks passed" : "\(failures) key check(s) FAILED")
+    }
+}
+
+/// `Hearth --cardtest`: the Secret Santa cards on their own (no server): writing a note, and every card builds.
+@MainActor
+enum CardTest {
+    static func run() {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        var failures = 0
+        func check(_ ok: Bool, _ what: String) { print(ok ? "  ✓" : "  ✗", what); if !ok { failures += 1 } }
+        let c = SantaCircle(id: "x", name: "Design team", status: "drawn", gifts: 1, exchange_at: "2030-12-18T12:30:00Z", draw_at: "2030-12-15T12:30:00Z",
+                            drawn_at: nil, timezone: "Asia/Kolkata", budget_amount: 1000, budget_currency: "INR", is_organizer: false, has_wish: true)
+        let g = SantaGiftee(name: "Riya", wish: nil, wish_waiting: false, likes: [], dislikes: [], wishlist_url: nil, linkedin: nil, x: nil, instagram: nil)
+        func writer(_ start: String? = nil) -> (WriteCardView, NSTextView) {
+            let m = SantaMission(loop: 1, opened: true, giftee: g, note_today: start.map { SantaNoteToday(body: $0, deliver_at: "2030-12-16T01:30:00Z") })
+            let v = WriteCardView(circle: c, mission: m)
+            return (v, v.subviews.compactMap { $0 as? NSTextView }.first!)
+        }
+        func left(_ v: NSView) -> String? { v.subviews.compactMap { ($0 as? NSTextField)?.stringValue }.first { $0.hasSuffix(" left") } }
+
+        var (v, t) = writer()
+        t.insertText("Hope your week\nis cozy\n☕", replacementRange: NSRange(location: 0, length: 0))
+        check(t.string == "Hope your week is cozy ☕", "pasted line breaks become spaces, and nothing is sent (\(t.string))")
+        check(left(v) == "\(150 - t.string.unicodeScalars.count) left", "the counter counts what the server counts (\(left(v) ?? "-"))")
+        (v, t) = writer()
+        t.insertText(String(repeating: "x", count: 200), replacementRange: NSRange(location: 0, length: 0))
+        check(t.string.count == 150, "a long paste is cut to 150 (\(t.string.count))")
+        t.insertText("y", replacementRange: NSRange(location: 150, length: 0))
+        check(t.string.count == 150 && left(v) == "0 left", "typing more when full does nothing")
+        (v, t) = writer(String(repeating: "x", count: 148))
+        t.insertText("👨‍👩‍👧", replacementRange: NSRange(location: 148, length: 0))
+        check(t.string.unicodeScalars.count <= 150, "an emoji that wouldn't fit isn't squeezed in (\(t.string.unicodeScalars.count))")
+        (v, t) = writer("Already sent today")
+        check(t.string == "Already sent today", "today's note opens ready to change")
+
+        // every card builds, with sensible sizes
+        let note = SantaNote(id: "n", loop: 2, body: String(repeating: "A long note that wraps. ", count: 6), at: "2030-12-16T01:30:00Z")
+        let multi = SantaCircle(id: "y", name: "Big", status: "drawn", gifts: 2, exchange_at: c.exchange_at, draw_at: c.draw_at, drawn_at: nil,
+                                timezone: "Asia/Kolkata", budget_amount: nil, budget_currency: nil, is_organizer: false, has_wish: true)
+        let nc = NoteCardView(SantaCircleMissions(circle: multi, missions: [], notes: [note]), note)
+        check(nc.frame.height > 150 && nc.frame.height < 600, "a long note card grows to fit (\(Int(nc.frame.height)))")
+        check(nc.subviews.contains { ($0 as? NSTextField)?.stringValue.contains("SECRET SANTA #2") == true }, "with 2 Santas, the note says which one")
+        let revealed = SantaCircleMissions(circle: multi, missions: [], santas: [SantaReveal(loop: 2, name: "Olivia")], notes: [note])
+        let rc = NoteCardView(revealed, note)
+        check(rc.subviews.contains { ($0 as? NSTextField)?.stringValue.contains("Olivia, your Secret Santa") == true }, "after the reveal, a note is signed with their name")
+        for (name, s) in [("stranger", Sender(name: "Maya", city: "Bengaluru", wish: "a quiet morning", note: nil, demo: true)),
+                          ("no city", Sender(name: "Sam", city: nil, wish: String(repeating: "a long wish ", count: 12), note: "hi", demo: false)),
+                          ("circle", Sender(name: "Riya", city: "Mumbai", x: "riya", instagram: "riya.ig", wish: "movie night", note: "guess who", demo: false, circle: "Design Team"))] {
+            let gift = Gift(seed: 1, rarity: .common, arrived: Date(), slot: 0, sleptSeconds: 0, sender: s)
+            let v = SenderCardView(note: Quotes.note(for: gift), gift: gift, sender: s)
+            check(v.frame.width == 420 && v.frame.height > 150 && v.frame.height < 520, "the postcard (\(name)) builds (\(Int(v.frame.height)) tall)")
+        }
+        print(failures == 0 ? "all card checks passed" : "\(failures) card check(s) FAILED")
     }
 }

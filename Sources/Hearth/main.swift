@@ -20,6 +20,11 @@ MainActor.assumeIsolated {
         SantaTest.run(code: args[i + 1])
         exit(0)
     }
+    if args.contains("--cardtest") {
+        // Hearth --cardtest: the Secret Santa cards on their own (writing a note, every card builds)
+        MainActor.assumeIsolated { CardTest.run() }
+        exit(0)
+    }
     if args.contains("--keytest") {
         // HEARTH_API=http://localhost:9 Hearth --keytest: where the Secret Santa key lives (no Keychain dialogs)
         KeyTest.run()

@@ -363,8 +363,8 @@ enum Letter {
     static let lineH: CGFloat = 30
 
     /// Writing paper: the card's paper with an airmail edge (red, white, green) instead of the plain candy band.
-    static func paper(_ bounds: CGRect, pad: CGFloat, dividerY: CGFloat) {
-        CardView.paper(bounds, rarity: .common, pad: pad, dividerY: dividerY)
+    static func paper(_ bounds: CGRect, pad: CGFloat, dividerY: CGFloat, rarity: Rarity = .common) {
+        CardView.paper(bounds, rarity: rarity, pad: pad, dividerY: dividerY)
         NSGraphicsContext.current?.saveGraphicsState()
         NSBezierPath.rrect(bounds.insetBy(dx: 0.5, dy: 0.5), 16).addClip()
         let band = CGRect(x: 0, y: bounds.height - 7, width: bounds.width, height: 7)
@@ -387,7 +387,8 @@ enum Letter {
     }
 
     /// A North Pole postmark: two rings, the words around them, the day and hour in the middle.
-    static func postmark(center c: CGPoint, radius R: CGFloat, day: String, hour: String, angle: CGFloat) {
+    static func postmark(center c: CGPoint, radius R: CGFloat, day: String, hour: String, angle: CGFloat,
+                         words ring: String = "NORTH POLE ✶ SLEIGH POST ✶ HEARTH ✶ ") {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
         ctx.saveGState()
         ctx.translateBy(x: c.x, y: c.y)
@@ -398,7 +399,7 @@ enum Letter {
         let r2 = R * 0.68
         let inner = NSBezierPath(ovalIn: CGRect(x: -r2, y: -r2, width: 2 * r2, height: 2 * r2)); inner.lineWidth = 1.3; inner.stroke()
         // the ring of words, one letter at a time, starting at the left and running over the top
-        let words = Array("NORTH POLE ✶ SLEIGH POST ✶ HEARTH ✶ ")
+        let words = Array(ring)
         let font = NSFont.systemFont(ofSize: R * 0.2, weight: .heavy)
         let rr = R * 0.84
         for (i, ch) in words.enumerated() {
@@ -422,12 +423,18 @@ enum Letter {
 
     static func day(_ iso: String, zone: String) -> String {
         guard let d = SantaFormat.date(iso) else { return "" }
-        let f = DateFormatter(); f.dateFormat = "d MMM"; f.timeZone = TimeZone(identifier: zone) ?? .current
-        return f.string(from: d).uppercased()
+        return day(d, zone: TimeZone(identifier: zone) ?? .current)
     }
     static func hour(_ iso: String, zone: String) -> String {
         guard let d = SantaFormat.date(iso) else { return "" }
-        let f = DateFormatter(); f.dateFormat = "h a"; f.timeZone = TimeZone(identifier: zone) ?? .current
+        return hour(d, zone: TimeZone(identifier: zone) ?? .current)
+    }
+    static func day(_ d: Date, zone: TimeZone = .current) -> String {
+        let f = DateFormatter(); f.dateFormat = "d MMM"; f.timeZone = zone
+        return f.string(from: d).uppercased()
+    }
+    static func hour(_ d: Date, zone: TimeZone = .current) -> String {
+        let f = DateFormatter(); f.dateFormat = "h a"; f.timeZone = zone
         f.amSymbol = "AM"; f.pmSymbol = "PM"
         return f.string(from: d)
     }
@@ -639,8 +646,11 @@ final class WriteCardView: SantaCardView, NSTextViewDelegate {
 
     override func didAppear() { window?.makeFirstResponder(text); text.setSelectedRange(NSRange(location: text.string.count, length: 0)) }
 
+    /// Counted the way the server counts (characters as code points), so what fits here fits there.
+    private static func length(_ s: String) -> Int { s.unicodeScalars.count }
+
     private func refresh() {
-        let n = WriteCardView.max - text.string.count
+        let n = WriteCardView.max - WriteCardView.length(text.string)
         left.stringValue = "\(n) left"
         left.textColor = n <= 15 ? Letter.red : Letter.muted
         placeholder.isHidden = !text.string.isEmpty
@@ -649,8 +659,16 @@ final class WriteCardView: SantaCardView, NSTextViewDelegate {
     func textDidChange(_ notification: Notification) { refresh() }
     func textView(_ v: NSTextView, shouldChangeTextIn range: NSRange, replacementString s: String?) -> Bool {
         guard let s else { return true }
-        if s.contains("\n") { sendTapped(); return false }          // Return sends
-        return (v.string as NSString).replacingCharacters(in: range, with: s).count <= WriteCardView.max
+        if s == "\n" || s == "\r" { sendTapped(); return false }     // Return sends
+        // pasted text: line breaks become spaces, and it's cut to what still fits
+        let flat = s.components(separatedBy: .newlines).joined(separator: " ")
+        let rest = (v.string as NSString).replacingCharacters(in: range, with: "")
+        let room = WriteCardView.max - WriteCardView.length(rest)
+        if flat == s && WriteCardView.length(s) <= room { return true }
+        var fit = ""
+        for ch in flat where WriteCardView.length(fit + String(ch)) <= room { fit.append(ch) }
+        if !fit.isEmpty || !s.isEmpty { v.insertText(fit, replacementRange: range) }
+        return false
     }
     override func cancelOperation(_ sender: Any?) { onClose?() }    // Esc closes
 

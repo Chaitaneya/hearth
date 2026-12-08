@@ -84,7 +84,9 @@ final class TreeController {
         let parts = GiftArt.parts(for: g)
         let dm = parts.dims
         let W = dm.W, H = dm.H
-        let (base, z) = TreeGeo.slots[g.slot]
+        var (base, z) = TreeGeo.slots[g.slot]
+        // an envelope in the back row would hide behind the presents: it's tucked into the lowest branches instead
+        if g.mission?.isNote == true && z < 3 { base.y += 11 * PX; z = 4 }
 
         let c = CALayer()
         c.bounds = CGRect(x: 0, y: 0, width: W, height: H)

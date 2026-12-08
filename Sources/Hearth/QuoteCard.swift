@@ -125,8 +125,15 @@ final class QuoteCard {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.writeObjects([ns])
-        copyButton?.title = "  Copied!"
-        after(1.6) { [weak self] in self?.copyButton?.title = "  Copy card" }
+        retitle(copyButton, "Copied!")
+        after(1.6) { [weak self] in self.map { $0.retitle($0.copyButton, "Copy card") } }
+    }
+
+    /// Change a button's words but keep its look (and the gap after its icon, if it has one).
+    private func retitle(_ b: NSButton?, _ text: String) {
+        guard let b else { return }
+        let style = b.attributedTitle.length > 0 ? b.attributedTitle.attributes(at: 0, effectiveRange: nil) : [:]
+        b.attributedTitle = NSAttributedString(string: (b.image != nil ? "  " : "") + text, attributes: style)
     }
 
     private func saveCard() {
@@ -299,7 +306,9 @@ final class CardView: NSView, GiftCardContent {
     }
 }
 
-/// Card for a gift from a real person: who they are, their wish, and where to say hi.
+/// A gift from a real person, as a postcard from their city: their wish written on the left; on the right a stamp,
+/// cancelled with a postmark that names their city, and their name on the address lines (handles too, for people in
+/// your circle; strangers stay anonymous).
 final class SenderCardView: NSView, GiftCardContent {
     var onClose: (() -> Void)?
     var onCopy: (() -> Void)?
@@ -307,85 +316,106 @@ final class SenderCardView: NSView, GiftCardContent {
     private(set) var copyButton: NSButton!
     private let rarity: Rarity
     private let sender: Sender
-    private let pad: CGFloat = 20
+    private let arrived: Date
+    private let pad: CGFloat = 22
     private let ink = NSColor(hex: 0x3b2a20)
     private let muted = NSColor(hex: 0x8b7563)
     private let brown = NSColor(hex: 0x7a4a2c)
+    private static let width: CGFloat = 420
+    private static let split: CGFloat = 248          // the postcard's middle line
+    private static let lineH: CGFloat = 26
+    private var contentTop: CGFloat = 0, addressTop: CGFloat = 0, addressLines = 1
 
     init(note: Note, gift: Gift, sender p: Sender) {
         rarity = gift.rarity
         sender = p
-        let W: CGFloat = 340
-        let inner = W - pad * 2
-        let para = NSMutableParagraphStyle()
-        para.lineHeightMultiple = 1.1
+        arrived = gift.arrived
+        let W = SenderCardView.width, split = SenderCardView.split, lineH = SenderCardView.lineH
+        let leftX = pad, leftW = split - 16 - pad
+        let rightX = split + 16, rightW = W - pad - rightX
+        let city = p.city?.trimmingCharacters(in: .whitespaces).nilIfEmpty
+
+        let para = NSMutableParagraphStyle(); para.lineHeightMultiple = 1.08
         let wishAttr = NSAttributedString(string: "“\(p.wish)”", attributes: [
-            .font: QuoteCard.serif(19, weight: .medium), .foregroundColor: NSColor(hex: 0x3b2a20), .paragraphStyle: para,
+            .font: QuoteCard.serif(19, italic: true), .foregroundColor: ink, .paragraphStyle: para,
         ])
+        let noteColor = brown
         let noteAttr = p.note.map { NSAttributedString(string: $0, attributes: [
-            .font: QuoteCard.serif(14.5, italic: true), .foregroundColor: NSColor(hex: 0x7a4a2c), .paragraphStyle: para,
+            .font: QuoteCard.serif(14, italic: true), .foregroundColor: noteColor, .paragraphStyle: para,
         ]) }
-        func h(_ a: NSAttributedString) -> CGFloat {
-            ceil(a.boundingRect(with: CGSize(width: inner, height: 1000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height) + 4
+        func h(_ a: NSAttributedString, _ w: CGFloat) -> CGFloat {
+            ceil(a.boundingRect(with: CGSize(width: w, height: 1000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height) + 4
         }
-        let wishH = h(wishAttr)
-        let noteH = noteAttr.map(h) ?? 0
-        // Handles and "say hi" exist only for gifts from your circle; strangers stay anonymous.
-        let hasChips = p.showsHandles && (p.xURL != nil || p.instagramURL != nil)
-        let H = 16 + 44 + 16 + 13 + 4 + wishH + (noteH > 0 ? 8 + noteH : 0) + (hasChips ? 14 + 28 : 0) + 16 + 1 + 8 + 26 + 10
+        let wishH = h(wishAttr, leftW)
+        let noteH = noteAttr.map { h($0, leftW) } ?? 0
+        let leftH = wishH + (noteH > 0 ? 10 + noteH : 0)
+        // Handles exist only for gifts from your circle; strangers stay anonymous.
+        let handles: [(String, Selector)] = p.showsHandles
+            ? [Sender.clean(p.x).map { ("𝕏 @\($0)", #selector(SenderCardView.openX)) }, Sender.clean(p.instagram).map { ("Instagram @\($0)", #selector(SenderCardView.openIG)) }].compactMap { $0 }
+            : []
+        let lines = city == nil ? 1 : 2
+        let rightH = 70 + 16 + CGFloat(lines) * lineH + CGFloat(handles.count) * 20
+        let content = max(leftH, rightH)
+        let H = 18 + 14 + 16 + content + 20 + 42
         super.init(frame: CGRect(x: 0, y: 0, width: W, height: H))
         wantsLayer = true
+        addressLines = lines
 
-        var y = H - 16 - 44
-        let avatar = AvatarView(name: p.name, frame: CGRect(x: pad - 2, y: y, width: 44, height: 44))
-        addSubview(avatar)
-        let titleColor: NSColor = gift.rarity == .rare ? NSColor(hex: 0xb07d12) : NSColor(hex: 0xa8362c)
+        // who it's from (stranger, someone in your circle), and close
+        let titleColor: NSColor = gift.rarity == .rare ? NSColor(hex: 0xa0700c) : NSColor(hex: 0xa8362c)
         addLabel(NSAttributedString(string: note.title, attributes: [
             .font: NSFont.systemFont(ofSize: 10, weight: .bold), .kern: 1.4, .foregroundColor: titleColor,
-        ]), CGRect(x: pad + 52, y: y + 27, width: inner - 70, height: 14))
-        let nameLine = NSMutableAttributedString(string: p.name, attributes: [.font: QuoteCard.serif(19, weight: .bold), .foregroundColor: ink])
-        if let city = p.city, !city.isEmpty {
-            nameLine.append(NSAttributedString(string: "  · \(city)", attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: muted]))
-        }
-        addLabel(nameLine, CGRect(x: pad + 52, y: y + 2, width: inner - 52, height: 24))
-
+        ]), CGRect(x: pad, y: H - 18 - 14, width: W - pad * 2 - 30, height: 14))
         let close = FirstMouseButton(title: "", target: self, action: #selector(closeTapped))
         close.isBordered = false
         close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")?.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
         close.contentTintColor = muted
-        close.frame = CGRect(x: W - pad - 14, y: H - 16 - 16, width: 18, height: 18)
+        close.frame = CGRect(x: W - pad - 14, y: H - 18 - 15, width: 18, height: 18)
         addSubview(close)
 
-        y -= 16 + 13
-        addLabel(NSAttributedString(string: "THEIR WISH", attributes: [
-            .font: NSFont.systemFont(ofSize: 9.5, weight: .bold), .kern: 1.6, .foregroundColor: muted,
-        ]), CGRect(x: pad, y: y, width: inner, height: 13))
-        y -= 4 + wishH
-        addWrapping(wishAttr, CGRect(x: pad - 2, y: y, width: inner + 4, height: wishH))
+        // the message side: their wish
+        contentTop = H - 18 - 14 - 16
+        var y = contentTop - wishH
+        addWrapping(wishAttr, CGRect(x: leftX - 2, y: y, width: leftW + 4, height: wishH))
         if let noteAttr {
-            y -= 8 + noteH
-            addWrapping(noteAttr, CGRect(x: pad - 2, y: y, width: inner + 4, height: noteH))
-        }
-        if hasChips {
-            y -= 14 + 28
-            var x = pad - 2
-            if let h = Sender.clean(p.x) {
-                let c = chip("𝕏  @\(h)", bg: NSColor(hex: 0x1d1a18), action: #selector(openX), x: x, y: y)
-                x = c.frame.maxX + 8
-            }
-            if let h = Sender.clean(p.instagram) {
-                _ = chip("@\(h)", symbol: "camera", bg: NSColor(hex: 0xc2366e), action: #selector(openIG), x: x, y: y)
-            }
+            y -= 10 + noteH
+            addWrapping(noteAttr, CGRect(x: leftX - 2, y: y, width: leftW + 4, height: noteH))
         }
 
-        copyButton = footerButton("  Copy card", symbol: "doc.on.doc", x: pad - 4, action: #selector(copyTapped))
-        _ = footerButton("  Save image", symbol: "square.and.arrow.down", x: copyButton.frame.maxX + 10, action: #selector(saveTapped))
-        let tag = p.demo ? "DEMO SENDER" : "#\(max(1, Store.shared.openedCount))"
+        // the address side: stamp and postmark (drawn), then who it's from, on ruled lines
+        addressTop = contentTop - 70 - 16
+        addLabel(NSAttributedString(string: "FROM", attributes: [
+            .font: NSFont.systemFont(ofSize: 8.5, weight: .bold), .kern: 1.4, .foregroundColor: muted,
+        ]), CGRect(x: rightX, y: addressTop + 2, width: 60, height: 12))
+        addLabel(NSAttributedString(string: p.name, attributes: [.font: QuoteCard.serif(18, weight: .semibold), .foregroundColor: ink]),
+                 CGRect(x: rightX, y: addressTop - lineH + 3, width: rightW, height: 22))
+        if let city {
+            addLabel(NSAttributedString(string: city, attributes: [.font: QuoteCard.serif(15, italic: true), .foregroundColor: brown]),
+                     CGRect(x: rightX, y: addressTop - 2 * lineH + 4, width: rightW, height: 20))
+        }
+        var hy = addressTop - CGFloat(lines) * lineH - 20
+        for (title, action) in handles {
+            let b = cardLink(title, target: self, action: action, color: brown)
+            b.frame.origin = P(rightX - 4, hy)
+            b.toolTip = p.demo ? "Demo sender: real people's handles arrive once Hearth's backend is live" : "Say hi"
+            if p.demo { b.isEnabled = false; b.alphaValue = 0.5 }
+            addSubview(b)
+            hy -= 20
+        }
+
+        // keep it, share it
+        copyButton = cardLink("Copy card", target: self, action: #selector(copyTapped), color: brown)
+        copyButton.frame.origin = P(pad - 4, 10)
+        addSubview(copyButton)
+        let save = cardLink("Save image", target: self, action: #selector(saveTapped), color: brown)
+        save.frame.origin = P(copyButton.frame.maxX + 8, 10)
+        addSubview(save)
+        let tag = p.demo ? "Sample postcard" : "Gift #\(max(1, Store.shared.openedCount))"
         let stat = NSTextField(labelWithAttributedString: NSAttributedString(string: tag, attributes: [
-            .font: NSFont.systemFont(ofSize: 9.5, weight: .bold), .kern: p.demo ? 1 : 0, .foregroundColor: muted.a(0.85),
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: muted.a(0.85),
         ]))
         stat.alignment = .right
-        stat.frame = CGRect(x: W - pad - 90, y: 16, width: 90, height: 13)
+        stat.frame = CGRect(x: W - pad - 140, y: 15, width: 140, height: 15)
         addSubview(stat)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -405,49 +435,39 @@ final class SenderCardView: NSView, GiftCardContent {
         addSubview(l)
     }
 
-    private func chip(_ title: String, symbol: String? = nil, bg: NSColor, action: Selector, x: CGFloat, y: CGFloat) -> NSButton {
-        let b = FirstMouseButton(title: title, target: self, action: action)
-        b.isBordered = false
-        b.wantsLayer = true
-        b.layer?.backgroundColor = bg.cgColor
-        b.layer?.cornerRadius = 14
-        if let symbol {
-            b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))
-            b.imagePosition = .imageLeading
-            b.contentTintColor = .white
-        }
-        b.attributedTitle = NSAttributedString(string: (symbol == nil ? "" : " ") + title, attributes: [
-            .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white,
-        ])
-        b.sizeToFit()
-        b.frame = CGRect(x: x, y: y, width: b.frame.width + 26, height: 28)
-        b.toolTip = sender.demo ? "Demo sender — real people's handles arrive once Hearth's backend is live" : "Say hi"
-        if sender.demo { b.isEnabled = false; b.alphaValue = 0.5 }
-        addSubview(b)
-        return b
-    }
-
-    private func footerButton(_ title: String, symbol: String, x: CGFloat, action: Selector) -> NSButton {
-        let b = FirstMouseButton(title: title, target: self, action: action)
-        b.isBordered = false
-        b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
-        b.imagePosition = .imageLeading
-        b.contentTintColor = brown
-        b.attributedTitle = NSAttributedString(string: title, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: brown])
-        b.sizeToFit()
-        b.frame = CGRect(x: x, y: 10, width: b.frame.width + 4, height: 24)
-        addSubview(b)
-        return b
-    }
-
     @objc private func closeTapped() { onClose?() }
     @objc private func copyTapped() { onCopy?() }
     @objc private func saveTapped() { onSave?() }
     @objc private func openX() { if !sender.demo, let u = sender.xURL { NSWorkspace.shared.open(u) } }
     @objc private func openIG() { if !sender.demo, let u = sender.instagramURL { NSWorkspace.shared.open(u) } }
 
-    override func draw(_ dirtyRect: NSRect) { CardView.paper(bounds, rarity: rarity, pad: pad, dividerY: 42) }
+    override func draw(_ dirtyRect: NSRect) {
+        let W = bounds.width, split = SenderCardView.split, rightX = split + 16
+        Letter.paper(bounds, pad: pad, dividerY: 42, rarity: rarity)
+        // the postcard's middle line
+        NSColor(hex: 0xd9c3a0).setFill()
+        NSBezierPath(rect: CGRect(x: split, y: 42 + 18, width: 1, height: contentTop - 42 - 18 + 4)).fill()
+        // address lines
+        Letter.rules(top: addressTop, x: rightX, width: W - pad - rightX, lines: addressLines)
+        // the stamp, top right, and a postmark from their city cancelling it
+        let st = NoteArt.stamp()
+        let sr = CGRect(x: W - pad - 39, y: contentTop - 44, width: 39, height: 42)
+        if let ctx = NSGraphicsContext.current?.cgContext {
+            ctx.saveGState()
+            ctx.interpolationQuality = .none
+            ctx.translateBy(x: sr.midX, y: sr.midY); ctx.rotate(by: 0.07); ctx.translateBy(x: -sr.midX, y: -sr.midY)
+            ctx.setShadow(offset: CGSize(width: 1.5, height: -1.5), blur: 0, color: NSColor(hex: 0x3b2a20).withAlphaComponent(0.18).cgColor)
+            ctx.draw(st, in: sr)
+            ctx.restoreGState()
+        }
+        let place = sender.city.map { String($0.uppercased().prefix(16)) }?.nilIfEmpty
+        var ring = place.map { "\($0) ✶ SLEIGH POST ✶ " } ?? "SLEIGH POST ✶ HEARTH ✶ "
+        if ring.count < 30 { ring += "HEARTH ✶ " }
+        Letter.postmark(center: P(sr.minX - 22, sr.midY - 10), radius: 31, day: Letter.day(arrived), hour: Letter.hour(arrived), angle: -0.24, words: ring)
+    }
 }
+
+private extension String { var nilIfEmpty: String? { isEmpty ? nil : self } }
 
 /// Round avatar with the person's initial in a colour picked from their name.
 final class AvatarView: NSView {

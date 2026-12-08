@@ -244,11 +244,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return (key, MissionRef(circle: cm.circle.id, loop: 0, key: key),
                     "Exchange day! See who your Secret Santa was in the menu: Secret Santa → \(cm.circle.name).")
         }
-        wanted += notes.map { cm, n in
+        // envelopes first: they're flat, so they take the front spots; boxes are tall enough to show from the back row
+        wanted = notes.map { cm, n in
             let key = SecretSanta.noteKey(n)
             return (key, MissionRef(circle: cm.circle.id, loop: n.loop, key: key),
                     "A note from your Secret Santa came by sleigh. Read it from the menu: Secret Santa → \(cm.circle.name).")
-        }
+        } + wanted
         for w in wanted {
             guard !store.gifts.contains(where: { $0.mission?.key == w.key }) else { continue }
             guard let slot = [4, 5, 3, 6, 2, 0, 1].first(where: { !used.contains($0) }) else {
@@ -266,11 +267,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let anyNote = refs.contains { $0.isNote }
         let anyReveal = refs.contains { $0.isReveal }
         let anyMission = refs.contains { !$0.isNote && !$0.isReveal }
+        // Kept the moment the sleigh sets off, not when each one lands: a sync during the flight (connecting, wake,
+        // "Sync Now") must not send the same gifts again, and a gift isn't lost if Hearth quits mid-flight.
+        for g in gifts {
+            store.addGift(g)
+            if let key = g.mission?.key { store.deliveredMissions.append(key) }
+        }
+        after(25) { [weak self] in            // if a drop never happened (hidden mid-flight), they're under the tree anyway
+            guard let self else { return }
+            for g in gifts where self.store.gifts.contains(where: { $0.id == g.id }) { self.tree.addGift(g, animated: false) }
+        }
         SantaFlyover.fly(over: tree.panel, drops: gifts.count) { [weak self] k in
-            guard let self, k < gifts.count else { return }
-            self.store.addGift(gifts[k])
+            guard let self, k < gifts.count, self.store.gifts.contains(where: { $0.id == gifts[k].id }) else { return }
             self.tree.addGift(gifts[k], animated: true)
-            if let key = gifts[k].mission?.key { self.store.deliveredMissions.append(key) }
             if k == 0 {
                 let say = anyReveal ? (anyMission || anyNote ? "The sleigh brought Secret Santa gifts! 🎅 The gold one: who your Santa was."
                                                              : "Exchange day! 🎁 Open the gold gift to see who your Secret Santa was.")
@@ -410,6 +419,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func writeFromMenu(_ item: NSMenuItem) {
         guard let v = item.representedObject as? [String], v.count == 2, let loop = Int(v[1]),
               let (c, m) = SecretSanta.shared.last?.mission(circle: v[0], loop: loop) else { return }
+        NSApp.activate(ignoringOtherApps: true)            // so the typing lands in the letter
         MissionCard.showWriter(circle: c, mission: m, near: tree.panel.frame, level: level(+2))
     }
     @objc private func openNoteFromMenu(_ item: NSMenuItem) {
