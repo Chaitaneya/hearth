@@ -719,5 +719,98 @@ body[data-ch='2'] .display, body[data-ch='3'] .display { color: #ffe3b0; text-sh
   100% { opacity: 0; transform: translate(var(--dx), var(--fall)) rotate(270deg); }
 }
 
+/* ───────── notes from your Secret Santa ─────────
+   A note is a letter: writing paper with faint rules, a candy-stripe airmail edge, the wish serif for the words.
+   The one flourish is the North Pole postmark stamped on each note that arrives. */
+.letter {
+  --rule: 34px;
+  position: relative; display: flow-root;
+  margin: 10px var(--b) 12px;
+  padding: 20px 18px 12px;
+  background: #fffdf7;
+  color: var(--ink);
+  box-shadow:
+    0 calc(-1 * var(--b)) 0 0 var(--ink), 0 var(--b) 0 0 var(--ink),
+    calc(-1 * var(--b)) 0 0 0 var(--ink), var(--b) 0 0 0 var(--ink),
+    0 calc(2 * var(--b)) 0 0 rgb(59 42 32 / 0.18);
+}
+.letter::before {   /* airmail edge, in Christmas colours */
+  content: ''; position: absolute; left: 0; right: 0; top: 0; height: 8px;
+  background: repeating-linear-gradient(-45deg, var(--hat) 0 6px, #fffdf7 6px 10px, var(--pine) 10px 16px, #fffdf7 16px 20px);
+}
+.letter__to { margin: 2px 0 2px !important; font: 400 22px/1.1 var(--pixel); color: var(--muted) !important; }
+.letter__to b { font-weight: 400; color: var(--ink); }
+/* the words sit on ruled lines */
+.letter__body, .letter__pad {
+  margin: 0 !important;
+  font: italic 400 22px/var(--rule) var(--wish);
+  color: var(--ink);
+  background: linear-gradient(transparent calc(var(--rule) - 1px), rgb(139 117 99 / 0.32) 0) 0 0 / 100% var(--rule) local;
+  overflow-wrap: anywhere;
+}
+.letter__pad {
+  display: block; width: 100%; min-height: calc(3 * var(--rule)); padding: 0; border: 0; resize: none;
+  background-attachment: local;
+}
+.letter__pad::placeholder { color: #b9a58e; }
+.letter__pad:focus { outline: none; }
+.letter--write:focus-within { box-shadow:
+    0 calc(-1 * var(--b)) 0 0 var(--ink), 0 var(--b) 0 0 var(--ink),
+    calc(-1 * var(--b)) 0 0 0 var(--ink), var(--b) 0 0 0 var(--ink),
+    0 0 0 calc(2 * var(--b)) var(--gold); }
+.letter__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.letter__bar .btn { margin: var(--b) var(--b) var(--b) auto; }
+.letter__bar .btn--link { flex: none; white-space: nowrap; }
+.letter__left { font: 400 20px/1 var(--pixel); color: var(--muted); }
+.letter__left.is-low { color: var(--hat-deep); }
+.letter__status { font: 400 18px/1.2 var(--pixel); color: var(--pine); }
+.letter__hint { margin: -2px var(--b) 0 !important; }
+.letter .px-art { float: right; margin: 0 0 6px 12px; }
+.stamp { display: block; width: 39px; height: 42px; transform: rotate(4deg); filter: drop-shadow(2px 2px 0 rgb(59 42 32 / 0.2)); }
+
+/* a note that came by sleigh */
+.letter--got { padding-top: 18px; }
+.letter--got .px-art { margin: -16px -8px 0 10px; shape-outside: circle(50%); }
+.postmark {
+  display: block; width: 104px; height: 104px;
+  color: var(--hat-deep); opacity: 0.8; mix-blend-mode: multiply;
+  transform: rotate(-12deg);
+}
+.postmark text { fill: currentColor; font-family: var(--pixel); }
+.postmark__ring { font-size: 10px; letter-spacing: 0.04em; }
+.postmark__day { font-size: 19px; }
+.postmark__hour { font-size: 11px; letter-spacing: 0.06em; }
+.letter__sign { clear: both; margin: 6px 0 0 !important; text-align: right; font: 400 20px/1.2 var(--pixel); color: var(--muted) !important; }
+.letter__foot { margin: 6px 0 0 !important; font-size: 13px; color: var(--muted) !important; }
+.letter__foot .btn--link { font-size: 13px; }
+
+/* "I have their gift" */
+.desk { margin: 6px 0 18px; }
+.ready { display: inline-flex; align-items: center; gap: 12px; margin: 4px var(--b) 6px; cursor: pointer; font: 400 21px/1.1 var(--pixel); color: var(--ink); }
+.ready input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.ready__box { flex: none; width: 22px; height: 22px; background: #fffdf7; box-shadow: 0 0 0 3px var(--ink); }
+.ready input:checked + .ready__box {
+  background: var(--pine) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 6' shape-rendering='crispEdges'%3E%3Cpath fill='%23fffdf7' d='M6 0h1v2H6zM5 2h1v1H5zM4 3h1v1H4zM3 4h1v1H3zM0 2h1v1H0zM1 3h1v1H1zM2 4h1v2H2z'/%3E%3C/svg%3E") center / 14px 12px no-repeat;
+}
+.ready input:focus-visible + .ready__box { outline: 3px solid var(--gold); outline-offset: 3px; }
+
+/* the mailbox: new notes arrive sealed */
+.mailbox__head { margin: 18px var(--b) 6px; font: 400 24px/1.1 var(--pixel); color: var(--hat-deep); }
+.gift-btn--mail .px-art { flex: none; display: block; width: 48px; height: 54px; }
+.gift-btn--mail .env { width: 48px; height: 54px; }
+.env--open, .is-open .env--shut { display: none; }
+.is-open .env--open { display: block; animation: lift 0.5s steps(3) both; }
+@keyframes lift { from { transform: translateY(4px); } to { transform: translateY(-6px); } }
+.gift-btn--mail:hover .px-art { animation: wiggle 0.5s steps(4) infinite; }
+.gift-btn__sub { display: block; margin-top: 4px; font-size: 18px; color: var(--muted); }
+.mailbox .more { margin: 4px var(--b) 0; }
+.mailbox .more summary { font-size: 19px; }
+@media (prefers-reduced-motion: reduce) { .is-open .env--open, .gift-btn--mail:hover .px-art { animation: none; } }
+@media (max-width: 420px) {
+  .letter { --rule: 31px; padding: 18px 14px 10px; }
+  .letter__body, .letter__pad { font-size: 20px; }
+  .postmark { width: 80px; height: 80px; }
+}
+
 /* ───────── /connect ───────── */
 .connect-code { margin: 6px 0 !important; font: 400 54px/1 var(--pixel) !important; letter-spacing: 0.12em; color: var(--ink) !important; }

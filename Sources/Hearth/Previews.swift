@@ -26,7 +26,7 @@ enum Previews {
             ctx.draw(TreeArt.starGlow(), in: CGRect(x: to.x + TreeGeo.star.x - 45, y: to.y + TreeGeo.star.y - 45, width: 90, height: 90))
             ctx.draw(TreeArt.star(), in: CGRect(x: to.x + TreeGeo.star.x - 19.5, y: to.y + TreeGeo.star.y - 19.5, width: 39, height: 39))
             for g in [g4, g3, g1, g2] {
-                let img = GiftArt.full(GiftArt.look(for: g))
+                let img = GiftArt.picture(for: g)
                 let (b, _) = TreeGeo.slots[g.slot]
                 let sz = Pix.size(img)
                 ctx.draw(img, in: CGRect(x: to.x + b.x - sz.width / 2, y: to.y + b.y, width: sz.width, height: sz.height))
@@ -66,7 +66,7 @@ enum Previews {
         let gimg = Art.image(CGSize(width: 600, height: 80)) { ctx in
             NSColor(hex: 0x3a2a3a).setFill(); NSBezierPath(rect: CGRect(x: 0, y: 0, width: 600, height: 80)).fill()
             for (i, g) in gifts.enumerated() {
-                let img = GiftArt.full(GiftArt.look(for: g))
+                let img = GiftArt.picture(for: g)
                 let sz = Pix.size(img)
                 ctx.draw(img, in: CGRect(x: 8 + CGFloat(i) * 59, y: 10, width: sz.width, height: sz.height))
             }

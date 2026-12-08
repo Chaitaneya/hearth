@@ -5,6 +5,7 @@ import Security
 // for a device key (kept in the Keychain) and from then on syncs quietly: your circles and your missions. No
 // accounts or passwords in the app. Everything synced is cached, so the menu works offline.
 // On exchange day the sync also says who your own Secret Santa was (the reveal), and the sleigh brings a gold gift.
+// Notes from your Santa come by sleigh too, as envelopes; you can write to your giftee and tick "I have their gift".
 
 struct SantaCircle: Codable, Equatable {
     let id: String
@@ -36,6 +37,22 @@ struct SantaMission: Codable, Equatable {
     let loop: Int
     var opened: Bool
     let giftee: SantaGiftee
+    var gift_ready: Bool? = nil
+    /// Your giftee turned notes off.
+    var notes_off: Bool? = nil
+    /// Today's note, waiting in the sleigh (it arrives tomorrow morning).
+    var note_today: SantaNoteToday? = nil
+}
+struct SantaNoteToday: Codable, Equatable {
+    let body: String
+    let deliver_at: String
+}
+/// A note from one of your Santas (which loop, never who).
+struct SantaNote: Codable, Equatable {
+    let id: String
+    let loop: Int
+    let body: String
+    let at: String
 }
 /// After the reveal: your Santa in one loop, by name, or hidden ("only if both say yes" and you didn't both).
 struct SantaReveal: Codable, Equatable {
@@ -50,10 +67,20 @@ struct SantaCircleMissions: Codable, Equatable {
     var santas: [SantaReveal]? = nil
     /// You said no to the reveal in an "only if both say yes" circle.
     var chose_mystery: Bool? = nil
+    /// Notes your Santa(s) sent you, newest first, and the loops whose notes you turned off.
+    var notes: [SantaNote]? = nil
+    var muted_loops: [Int]? = nil
 
     var isRevealed: Bool { circle.status == "revealed" && santas != nil }
     /// The names you may see (the rest stay a mystery).
     var santaNames: [String] { (santas ?? []).compactMap(\.name) }
+    /// Notes and "I have their gift" are for the days before the exchange.
+    var isBeforeExchange: Bool { circle.status == "drawn" && (SantaFormat.date(circle.exchange_at).map { $0 > Date() } ?? false) }
+    /// Who signs a note: "your Secret Santa", their name once revealed, or which one with 2–3 Santas.
+    func signature(loop: Int) -> String {
+        if let name = santas?.first(where: { $0.loop == loop })?.name { return "\(name), your Secret Santa" }
+        return circle.gifts > 1 ? "Secret Santa #\(loop)" : "your Secret Santa"
+    }
 }
 struct SantaSync: Codable, Equatable {
     let name: String?
@@ -67,35 +94,111 @@ struct SantaSync: Codable, Equatable {
     }
     /// A revealed circle, by id.
     func reveal(circle: String) -> SantaCircleMissions? { missions.first { $0.circle.id == circle && $0.isRevealed } }
+    /// A note you received, with its circle.
+    func note(id: String) -> (SantaCircleMissions, SantaNote)? {
+        for cm in missions { if let n = cm.notes?.first(where: { $0.id == id }) { return (cm, n) } }
+        return nil
+    }
 }
 
-/// The device key, in the login Keychain.
+/// The device key: a small file only you can read, in ~/Library/Application Support/Hearth.
+/// Until 1.3 it lived in the Keychain. There it was tied to the exact build that saved it, and every Hearth build is
+/// signed afresh, so each update made macOS ask "Hearth wants to use your confidential information…" (and Hearth
+/// waited for the answer). A key still in the Keychain is moved out once; see moveOutOfKeychain.
 enum DeviceKey {
     private static let service = "app.hearth.cozy"
     /// A build pointed at a test server (HEARTH_API) keeps its own key, so testing never touches the real one.
-    private static var account: String {
+    private static var name: String {
         let b = SecretSanta.base
         return b.host == "santa.hearth-christmas.workers.dev" ? "secret-santa-device" : "secret-santa-device-\(b.host ?? "")-\(b.port ?? 0)"
     }
-    private static var baseQuery: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
+    static var file: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Hearth", isDirectory: true).appendingPathComponent(name)
     }
+
     static func load() -> String? {
-        var q = baseQuery
+        guard let s = try? String(contentsOf: file, encoding: .utf8) else { return nil }
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
+
+    /// Written with owner-only permissions from the first byte (the folder too).
+    static func save(_ token: String) {
+        let dir = file.deletingLastPathComponent()
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        let tmp = dir.appendingPathComponent(".\(name).\(UUID().uuidString)")
+        let fd = open(tmp.path, O_WRONLY | O_CREAT | O_EXCL, 0o600)
+        guard fd >= 0 else { return }
+        let bytes = Array(token.utf8)
+        let wrote = bytes.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+        close(fd)
+        guard wrote == bytes.count, rename(tmp.path, file.path) == 0 else { unlink(tmp.path); return }
+    }
+
+    static func delete() {
+        try? FileManager.default.removeItem(at: file)
+        quietly { _ = SecItemDelete(legacyQuery as CFDictionary) }     // and any old Keychain copy
+    }
+
+    // ───────── moving a key out of the Keychain (Hearth 1.1–1.2) ─────────
+
+    private static var legacyQuery: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: name]
+    }
+    private static let askedKey = "secretSantaKeychainAsked"
+
+    /// Keychain calls with macOS's dialogs switched off: they answer "not allowed" instead of asking.
+    private static func quietly<T>(_ f: () -> T) -> T {
+        SecKeychainSetUserInteractionAllowed(false)
+        defer { SecKeychainSetUserInteractionAllowed(true) }
+        return f()
+    }
+    private static func readLegacy() -> (OSStatus, String?) {
+        var q = legacyQuery
         q[kSecReturnData as String] = true
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var out: CFTypeRef?
-        guard SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess, let d = out as? Data else { return nil }
-        return String(data: d, encoding: .utf8)
+        let st = SecItemCopyMatching(q as CFDictionary, &out)
+        guard st == errSecSuccess, let d = out as? Data, let t = String(data: d, encoding: .utf8), !t.isEmpty else { return (st, nil) }
+        return (st, t)
     }
-    static func save(_ token: String) {
-        delete()
-        var q = baseQuery
+
+    enum Move: Equatable { case nothing, moved, declined }
+
+    /// Runs off the main thread, so Hearth carries on even while macOS asks. First a quiet look: no old key, or one
+    /// this build may read, needs no dialog at all. Only if macOS insists does it ask, and only ever once: `asking`
+    /// runs first (to say why), then the dialog. Answering Allow is enough; the key leaves the Keychain right after.
+    static func moveOutOfKeychain(asking: @escaping @Sendable () -> Void, done: @escaping @Sendable (Move) -> Void) {
+        DispatchQueue.global(qos: .utility).async {
+            guard load() == nil else { return done(.nothing) }
+            var (st, token) = quietly { readLegacy() }
+            if st == errSecItemNotFound { return done(.nothing) }
+            if token == nil {
+                let d = UserDefaults.standard
+                guard !d.bool(forKey: askedKey) else { return done(.nothing) }
+                d.set(true, forKey: askedKey)
+                asking()
+                Thread.sleep(forTimeInterval: 1.5)                  // let the explanation show first
+                (st, token) = readLegacy()                          // the one dialog
+            }
+            guard let token else { return done(.declined) }
+            save(token)
+            quietly { _ = SecItemDelete(legacyQuery as CFDictionary) }
+            done(load() == token ? .moved : .declined)
+        }
+    }
+
+    /// Tests only: put a key where Hearth 1.1–1.2 kept it.
+    static func saveLegacyForTest(_ token: String) {
+        SecItemDelete(legacyQuery as CFDictionary)
+        var q = legacyQuery
         q[kSecValueData as String] = Data(token.utf8)
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         SecItemAdd(q as CFDictionary, nil)
     }
-    static func delete() { SecItemDelete(baseQuery as CFDictionary) }
+    static func legacyStatusForTest() -> OSStatus { quietly { readLegacy().0 } }
+    static func forgetAskedForTest() { UserDefaults.standard.removeObject(forKey: askedKey) }
+    static var askedForTest: Bool { UserDefaults.standard.bool(forKey: askedKey) }
 }
 
 enum SantaError: Error {
@@ -107,6 +210,14 @@ enum SantaError: Error {
         case .server("code_invalid"): return "That code didn't work. Codes last 10 minutes: get a fresh one on the website."
         case .server("slow_down"): return "That's a lot of tries. Wait a few minutes, then try again."
         case .server("device_unknown"): return "This Mac isn't connected any more. Connect it again from the website."
+        case .server("note_has_link"): return "Notes can't have links. Hints in words work better anyway."
+        case .server("note_has_contact"): return "Leave out phone numbers and emails, or they'd know it's you."
+        case .server("please_rephrase"): return "The elves can't pass that wording. Could you say it another way?"
+        case .server("too_long"): return "That's a little long: notes are up to 150 characters."
+        case .server("note_required"): return "Write a few words first."
+        case .server("notes_off"): return "They've turned off notes. Your gift still says it all."
+        case .server("notes_closed"): return "Notes are closed now: the exchange has happened."
+        case .server("notes_paused"): return "Notes are paused for a little while. Try again later."
         case .server: return "Something went wrong on Secret Santa's side. Try again in a minute."
         }
     }
@@ -118,8 +229,9 @@ final class SecretSanta {
     /// The website and API. HEARTH_API=http://localhost:8790 points a test build at a local copy.
     nonisolated static var base: URL { URL(string: ProcessInfo.processInfo.environment["HEARTH_API"] ?? "https://santa.hearth-christmas.workers.dev")! }
 
-    /// Missions and reveals this Mac hasn't brought yet (newest sync). The app decides when the sleigh delivers them.
-    var onNewGifts: ((_ missions: [(SantaCircle, SantaMission)], _ reveals: [SantaCircleMissions]) -> Void)?
+    /// Missions, reveals and notes this Mac hasn't brought yet (newest sync). The app decides when the sleigh delivers.
+    var onNewGifts: ((_ missions: [(SantaCircle, SantaMission)], _ reveals: [SantaCircleMissions],
+                      _ notes: [(SantaCircleMissions, SantaNote)]) -> Void)?
     var onDisconnected: (() -> Void)?
 
     private(set) var last: SantaSync?
@@ -133,8 +245,16 @@ final class SecretSanta {
         last = Store.shared.santaCache.flatMap { try? JSONDecoder().decode(SantaSync.self, from: $0) }
     }
 
+    /// Called (on the main thread) just before macOS asks about the old Keychain key, so the app can say why.
+    var onKeychainAsk: (() -> Void)?
+
     /// Sync on a schedule: every 6 hours (and when the app asks: launch, wake, unlock, "Sync Now").
     func start() {
+        DeviceKey.moveOutOfKeychain(asking: {
+            DispatchQueue.main.async { MainActor.assumeIsolated { SecretSanta.shared.onKeychainAsk?() } }
+        }, done: { result in
+            DispatchQueue.main.async { MainActor.assumeIsolated { if result == .moved { SecretSanta.shared.sync(force: true) } } }
+        })
         let t = Timer(timeInterval: 6 * 3600, repeats: true) { _ in MainActor.assumeIsolated { SecretSanta.shared.sync() } }
         t.tolerance = 600
         RunLoop.main.add(t, forMode: .common)
@@ -197,7 +317,13 @@ final class SecretSanta {
                     .filter { !delivered.contains(SecretSanta.key($0.0, $0.1)) }
                 // a gold gift when there's a name to show (an all-mystery reveal just sits in the menu)
                 let reveals = s.missions.filter { $0.isRevealed && !$0.santaNames.isEmpty && !delivered.contains(SecretSanta.revealKey($0)) }
-                if !fresh.isEmpty || !reveals.isEmpty { self.onNewGifts?(fresh, reveals) }
+                // notes: the three newest come by sleigh; older ones (a Mac connected late) wait quietly in the menu
+                let waiting = s.missions.flatMap { cm in (cm.notes ?? []).map { (cm, $0) } }
+                    .filter { !delivered.contains(SecretSanta.noteKey($0.1)) }
+                    .sorted { $0.1.at > $1.1.at }
+                let notes = Array(waiting.prefix(3))
+                Store.shared.deliveredMissions += waiting.dropFirst(3).map { SecretSanta.noteKey($0.1) }
+                if !fresh.isEmpty || !reveals.isEmpty || !notes.isEmpty { self.onNewGifts?(fresh, reveals, notes) }
             } catch SantaError.server("device_unknown") {
                 self.forget()                                   // disconnected from the website
             } catch {
@@ -214,6 +340,42 @@ final class SecretSanta {
             last = s
         }
         Task { @MainActor in _ = try? await self.request("POST", "api/device/open", body: ["circle": circle, "loop": loop], device: true) }
+    }
+
+    /// Write (or change) today's note to your giftee. It arrives tomorrow morning.
+    func sendNote(circle: String, loop: Int, body: String) async throws -> SantaNoteToday {
+        let data = try await request("POST", "api/device/note", body: ["circle": circle, "loop": loop, "body": body], device: true)
+        let t = try JSONDecoder().decode(SantaNoteToday.self, from: data)
+        change(circle, loop) { $0.note_today = t }
+        return t
+    }
+
+    /// "I have their gift": ticked here at once, then told to the server (the next sync corrects it if that failed).
+    func setGiftReady(circle: String, loop: Int, ready: Bool) {
+        change(circle, loop) { $0.gift_ready = ready }
+        Task { @MainActor in
+            _ = try? await self.request("POST", "api/device/ready", body: ["circle": circle, "loop": loop, "ready": ready], device: true)
+        }
+    }
+
+    /// Turn notes from one of your Santas off (or back on).
+    func muteNotes(circle: String, loop: Int, muted: Bool) async throws {
+        _ = try await request("POST", "api/device/mute", body: ["circle": circle, "loop": loop, "muted": muted], device: true)
+        if var s = last, let i = s.missions.firstIndex(where: { $0.circle.id == circle }) {
+            if muted {
+                s.missions[i].notes = s.missions[i].notes?.filter { $0.loop != loop }
+                s.missions[i].muted_loops = (s.missions[i].muted_loops ?? []) + [loop]
+            }
+            last = s
+        }
+        sync(force: true)
+    }
+
+    private func change(_ circle: String, _ loop: Int, _ f: (inout SantaMission) -> Void) {
+        guard var s = last, let i = s.missions.firstIndex(where: { $0.circle.id == circle }),
+              let j = s.missions[i].missions.firstIndex(where: { $0.loop == loop }) else { return }
+        f(&s.missions[i].missions[j])
+        last = s
     }
 
     func disconnect() {
@@ -235,6 +397,8 @@ final class SecretSanta {
     static func key(_ c: SantaCircle, _ m: SantaMission) -> String { "\(c.id)|\(m.loop)|\(m.giftee.name)" }
     /// The reveal's gift keeps its key while the names stay the same (a late "yes" brings a new one).
     static func revealKey(_ cm: SantaCircleMissions) -> String { "reveal|\(cm.circle.id)|\(cm.santaNames.joined(separator: ","))" }
+    /// Each note is its own envelope.
+    static func noteKey(_ n: SantaNote) -> String { "note|\(n.id)" }
 
     /// "Olivia", "Olivia & Arjun", "Olivia, Arjun & Riya"
     static func together(_ names: [String]) -> String {

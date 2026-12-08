@@ -192,6 +192,16 @@ struct GiftLook {
 }
 
 enum GiftArt {
+    /// The pieces a gift is drawn from: a box and its lid, or for a note from your Santa, an envelope and its flap.
+    static func parts(for gift: Gift) -> (body: CGImage, lid: CGImage, dims: Dims) {
+        if gift.mission?.isNote == true { return (NoteArt.body(), NoteArt.flap(), NoteArt.dims) }
+        let l = look(for: gift)
+        return (body(l), lid(l), dims(l))
+    }
+    /// The whole gift as one picture (menus, cards, the share card).
+    static func picture(for gift: Gift) -> CGImage {
+        gift.mission?.isNote == true ? NoteArt.full() : full(look(for: gift))
+    }
     static let missionLook = GiftLook(wrap: 0xC8202E, ribbon: 0xFFD84A, pattern: 3, wp: 16, hp: 12)
     /// gold, red ribbon, white and green dots (pattern 4): unlike any gift Santa brings himself
     static let revealLook = GiftLook(wrap: 0xFFC93C, ribbon: 0xC8202E, pattern: 4, wp: 16, hp: 12)
@@ -277,5 +287,74 @@ enum GiftArt {
         blit(b, 0)
         blit(l, g.hp)
         return c.image()
+    }
+}
+
+/// A note from your Secret Santa, as a pixel envelope: cream paper, the pocket's folds, and a flap sealed with red wax.
+/// Under the tree the flap is the "lid", so opening the envelope flips it up and away.
+enum NoteArt {
+    static let pal: [Character: UInt32] = [
+        "K": rgb(0x3B2A20), "P": rgb(0xFFF4E0), "D": rgb(0xEFDDBF), "E": rgb(0xC9A77E),
+        "L": rgb(0xFFFAF0), "R": rgb(0xA8242A), "r": rgb(0xE5383B),
+        "S": rgb(0xFFFDF7), "F": rgb(0xE5383B), "b": rgb(0xEEF3FF), "G": rgb(0x3FA05A), "g": rgb(0x2E7D46), "Y": rgb(0xFFD84A), "T": rgb(0x7A4A2C),
+    ]
+    static let bodyRows = [
+        ".KKKKKKKKKKKKKK.",
+        "KPPPPPPPPPPPPPPK",
+        "KPPPPPPPPPPPPPPK",
+        "KPPPPPPPPPPPPPPK",
+        "KPPPPPPPPPPPPPPK",
+        "KEPPPPPPPPPPPPEK",
+        "KDEPPPPPPPPPPEDK",
+        "KDDEPPPPPPPPEDDK",
+        "KDDDEEPPPPEEDDDK",
+        "KDDDDDEEEEDDDDDK",
+        ".KKKKKKKKKKKKKK.",
+    ]
+    static let flapRows = [
+        ".KKKKKKKKKKKKKK.",
+        "KLLLLLLLLLLLLLLK",
+        ".KLLLLLLLLLLLLK.",
+        "..KLLLLLLLLLLK..",
+        "...KLLLRRLLLK...",
+        "....KLRrRRLK....",
+        ".....KRRRRK.....",
+    ]
+    /// A postage stamp with a little tree (the writing card's corner).
+    static let stampRows = [
+        "S.S.S.S.S.S.S",
+        ".SSSSSSSSSSS.",
+        "SSFFFFFFFFFSS",
+        ".SFbbbYbbbFS.",
+        "SSFbbGGGbbFSS",
+        ".SFbGGgGGbFS.",
+        "SSFbbGGGbbFSS",
+        ".SFbGGGgGbFS.",
+        "SSFGGgGGGGFSS",
+        ".SFbbbTbbbFS.",
+        "SSFbbbTbbbFSS",
+        ".SFFFFFFFFFS.",
+        "SSSSSSSSSSSSS",
+        "S.S.S.S.S.S.S",
+    ]
+    static func draw(_ rows: [String]) -> CGImage {
+        var c = Canvas(rows.map(\.count).max() ?? 0, rows.count)
+        c.pattern(rows, at: 0, 0, pal)
+        return c.image()
+    }
+    static func body() -> CGImage { draw(bodyRows) }
+    static func flap() -> CGImage { draw(flapRows) }
+    static func stamp() -> CGImage { draw(stampRows) }
+    /// The sealed envelope in one piece: the flap laid over the body's top.
+    static func full() -> CGImage {
+        var rows = bodyRows
+        for (i, f) in flapRows.enumerated() {
+            rows[i] = String(zip(rows[i], f).map { b, t in t == "." ? b : t })
+        }
+        return draw(rows)
+    }
+    /// The flap hangs over the body's top, so it overlaps by its whole height.
+    static var dims: GiftArt.Dims {
+        GiftArt.Dims(W: 16 * PX, bodyH: CGFloat(bodyRows.count) * PX, lidH: CGFloat(flapRows.count) * PX, overlap: CGFloat(flapRows.count) * PX)
     }
 }

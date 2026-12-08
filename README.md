@@ -204,7 +204,9 @@ swift build -c release
 - [x] **Secret Santa circles**: start one or join with a link (friends, teams, companies). The sleigh
       draws names, missions arrive on your Mac (Connect my Mac) or on the website, and on exchange day
       a gold gift shows who your own Santa was.
-- [ ] **Notes**: anonymous notes from your Santa, delivered overnight.
+- [x] **Notes**: your Santa writes one short note a day; it arrives the next morning as a sealed envelope,
+      postmarked from the North Pole. No replies, so the Santa stays a secret. "I have their gift" lets the organizer
+      see how many gifts are ready.
 - [ ] **The Big Fire**: anyone without a circle joins one public circle and swaps wishes with
       strangers around the world.
 

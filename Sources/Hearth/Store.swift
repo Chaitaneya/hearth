@@ -21,6 +21,9 @@ struct MissionRef: Codable, Equatable {
     var key: String
     /// The gold gift of exchange day: who your Secret Santa was (loop 0, key "reveal|…").
     var isReveal: Bool { key.hasPrefix("reveal|") }
+    /// An envelope: a note from your Secret Santa (key "note|<note id>").
+    var isNote: Bool { key.hasPrefix("note|") }
+    var noteID: String? { isNote ? String(key.dropFirst(5)) : nil }
 }
 
 /// Tiny persistence layer on top of UserDefaults.

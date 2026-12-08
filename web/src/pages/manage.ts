@@ -105,6 +105,10 @@ function render() {
     sections.push(
       h('h2', { class: 'sub' }, 'Names are drawn'),
       h('p', { class: 'note' }, `${view.opened ?? 0} of ${people.length} ${people.length === 1 ? 'person has' : 'people have'} opened their mission.`),
+      view.gifts_total
+        ? h('p', { class: 'note' }, `${view.gifts_ready ?? 0} of ${view.gifts_total} gifts are ready.`,
+            revealed ? null : h('span', { class: 'hint' }, ' Santas tick “I have their gift” on their mission. You never see whose.'))
+        : null,
       revealed ? null : h('div', { class: 'row' }, h('a', { class: 'btn btn--paper', href: '/mission' }, 'See my mission'), again),
       again ? h('p', { class: 'hint' }, 'You can draw again until someone opens their mission.') : null,
     )

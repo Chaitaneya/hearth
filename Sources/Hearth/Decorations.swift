@@ -243,29 +243,10 @@ enum Toast {
 
     static func show(_ text: String, icon: CGImage?, near anchor: CGRect, level: NSWindow.Level) {
         current?.orderOut(nil)
-        let font = NSFont.systemFont(ofSize: 13, weight: .semibold)
-        let label = NSTextField(labelWithString: text)
-        label.font = font
-        label.textColor = NSColor(srgbRed: 0.23, green: 0.16, blue: 0.13, alpha: 1)
-        label.sizeToFit()
-        let iconSize: CGFloat = icon == nil ? 0 : 36
-        let size = CGSize(width: label.frame.width + iconSize + 34, height: 52)
+        let view = ToastView(text: text, icon: icon)
+        let size = view.frame.size
         let panel = PetPanel(size: size, scaled: false)
         panel.ignoresMouseEvents = false
-        let view = ClickView(frame: CGRect(origin: .zero, size: size))
-        view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0.973, blue: 0.925, alpha: 1).cgColor
-        view.layer?.borderColor = NSColor(srgbRed: 0.23, green: 0.16, blue: 0.13, alpha: 1).cgColor
-        view.layer?.borderWidth = 3
-        if let icon {
-            let l = CALayer()
-            l.contents = icon
-            l.magnificationFilter = .nearest
-            l.frame = CGRect(x: 12, y: 8, width: iconSize, height: iconSize)
-            view.layer?.addSublayer(l)
-        }
-        label.frame.origin = P(18 + iconSize, (size.height - label.frame.height) / 2)
-        view.addSubview(label)
         view.onClick = { [weak panel] in panel?.orderOut(nil) }
         panel.contentView = view
         let screen = NSScreen.screens.first { $0.frame.intersects(anchor) } ?? NSScreen.main!
@@ -288,10 +269,46 @@ enum Toast {
     }
 }
 
-final class ClickView: NSView {
+class ClickView: NSView {
     var onClick: (() -> Void)?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseUp(with event: NSEvent) { onClick?() }
+}
+
+/// The toast's box, drawn by hand: cream paper, an ink border, an optional pixel icon, the words. Everything is
+/// painted in draw(), so nothing the system manages (a text field, a styled backing layer) can repaint it dark later.
+final class ToastView: ClickView {
+    private static let ink = NSColor(srgbRed: 0.23, green: 0.16, blue: 0.13, alpha: 1)
+    private static let paper = NSColor(srgbRed: 1, green: 0.973, blue: 0.925, alpha: 1)
+    private let text: NSAttributedString
+    private let icon: CGImage?
+    private let iconSize: CGFloat
+
+    init(text: String, icon: CGImage?) {
+        self.text = NSAttributedString(string: text, attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: ToastView.ink,
+        ])
+        self.icon = icon
+        iconSize = icon == nil ? 0 : 36
+        super.init(frame: CGRect(x: 0, y: 0, width: ceil(self.text.size().width) + iconSize + 38, height: 52))
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    override var isOpaque: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        ToastView.paper.setFill()
+        bounds.fill()
+        ToastView.ink.setStroke()
+        let edge = NSBezierPath(rect: bounds.insetBy(dx: 1.5, dy: 1.5))
+        edge.lineWidth = 3
+        edge.stroke()
+        if let icon, let ctx = NSGraphicsContext.current?.cgContext {
+            ctx.interpolationQuality = .none                  // pixel art stays crisp
+            ctx.draw(icon, in: CGRect(x: 12, y: 8, width: iconSize, height: iconSize))
+        }
+        let ts = text.size()
+        text.draw(at: P(18 + iconSize, ((bounds.height - ts.height) / 2).rounded()))
+    }
 }
 
 // MARK: - The wardrobe panel: click a snowman to dress it

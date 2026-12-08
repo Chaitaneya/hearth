@@ -13,8 +13,8 @@ enum SantaTest {
         let santa = SecretSanta.shared
         DeviceKey.delete()
         Store.shared.deliveredMissions = []
-        var arrived: [(SantaCircle, SantaMission)] = [], reveals: [SantaCircleMissions] = []
-        santa.onNewGifts = { arrived = $0; reveals = $1 }
+        var arrived: [(SantaCircle, SantaMission)] = [], reveals: [SantaCircleMissions] = [], notes: [(SantaCircleMissions, SantaNote)] = []
+        santa.onNewGifts = { arrived = $0; reveals = $1; notes = $2 }
 
         let plain = code.uppercased().filter { $0.isLetter || $0.isNumber }
         check(SecretSanta.code(from: URL(string: "hearth://connect?code=\(plain)")!) == plain, "reads the code from a hearth:// link")
@@ -48,6 +48,40 @@ enum SantaTest {
         if revealed.contains(where: { $0.santaNames.isEmpty }) {
             check(!reveals.contains { $0.santaNames.isEmpty }, "an all-mystery reveal brings no gift")
         }
+        // notes your Santa sent: each comes as an envelope (at most three per sync)
+        let received = santa.last?.missions.flatMap { $0.notes ?? [] } ?? []
+        if !received.isEmpty {
+            check(!notes.isEmpty && notes.count <= 3 && notes.allSatisfy { santa.last?.note(id: $0.1.id) != nil }, "brings an envelope for each new note (\(notes.count))")
+            check(notes.allSatisfy { !$0.1.body.isEmpty } && !(santa.last.map { String(describing: $0) } ?? "").contains("santa_id"), "notes never say who wrote them")
+            Store.shared.deliveredMissions += notes.map { SecretSanta.noteKey($0.1) }
+            notes = []
+            santa.sync(force: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(2))
+            check(notes.isEmpty, "a delivered note isn't brought twice")
+        }
+        // writing to your giftee, and "I have their gift"
+        if let (c, m) = arrived.first {
+            var sentNote: SantaNoteToday?, noteError: String?
+            Task { @MainActor in
+                do { sentNote = try await santa.sendNote(circle: c.id, loop: m.loop, body: "  Written on the Mac test  ") } catch let e as SantaError { noteError = e.message } catch {}
+            }
+            wait { sentNote != nil || noteError != nil }
+            check(sentNote?.body == "Written on the Mac test", "writes today's note to the giftee (\(noteError ?? "ok"))")
+            var linkError: String?
+            Task { @MainActor in
+                do { _ = try await santa.sendNote(circle: c.id, loop: m.loop, body: "see www.example.com/x") } catch let e as SantaError { linkError = e.message } catch {}
+            }
+            wait { linkError != nil }
+            check(linkError?.contains("links") == true, "a note with a link is refused with a clear message")
+            santa.setGiftReady(circle: c.id, loop: m.loop, ready: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+            santa.sync(force: true)
+            wait({ santa.lastSyncAt.map { Date().timeIntervalSince($0) < 2 } == true && santa.last?.mission(circle: c.id, loop: m.loop)?.1.gift_ready == true }, 6)
+            let after = santa.last?.mission(circle: c.id, loop: m.loop)?.1
+            check(after?.gift_ready == true && after?.note_today?.body == "Written on the Mac test", "the server keeps the ticked gift and today's note")
+            santa.setGiftReady(circle: c.id, loop: m.loop, ready: false)
+            RunLoop.main.run(until: Date().addingTimeInterval(1))
+        }
         if let (c, m) = arrived.first {
             check(santa.last?.mission(circle: c.id, loop: m.loop) != nil, "finds a mission by circle and loop")
             santa.markOpened(circle: c.id, loop: m.loop)
@@ -66,5 +100,72 @@ enum SantaTest {
         check(!santa.isConnected && santa.last == nil, "disconnects and forgets everything synced")
         Store.shared.deliveredMissions = []
         print(failures == 0 ? "all santa checks passed" : "\(failures) santa check(s) FAILED")
+    }
+}
+
+/// `HEARTH_API=http://localhost:9 Hearth --keytest`: where the device key lives, and moving one out of the Keychain.
+/// Uses the test server's own key name, never the real one. Never shows a Keychain dialog.
+@MainActor
+enum KeyTest {
+    static func run() {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        guard SecretSanta.base.host != "santa.hearth-christmas.workers.dev" else { print("set HEARTH_API to a test server"); exit(2) }
+        var failures = 0
+        func check(_ ok: Bool, _ what: String) { print(ok ? "  ✓" : "  ✗", what); if !ok { failures += 1 } }
+        /// What the move reported (it answers from another thread).
+        final class Seen: @unchecked Sendable {
+            private let lock = NSLock()
+            private var r: DeviceKey.Move?, a = false
+            func done(_ m: DeviceKey.Move) { lock.withLock { r = m } }
+            func ask() { lock.withLock { a = true } }
+            var result: DeviceKey.Move? { lock.withLock { r } }
+            var asked: Bool { lock.withLock { a } }
+        }
+        func move() -> (DeviceKey.Move, Bool) {
+            let seen = Seen()
+            DeviceKey.moveOutOfKeychain(asking: { seen.ask() }, done: { seen.done($0) })
+            let end = Date().addingTimeInterval(8)
+            while seen.result == nil && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+            return (seen.result ?? .declined, seen.asked)
+        }
+        func perms(_ path: String) -> Int { ((try? FileManager.default.attributesOfItem(atPath: path)[.posixPermissions]) as? NSNumber)?.intValue ?? -1 }
+        func cli(_ args: [String]) { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/security"); p.arguments = args
+                                     p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try? p.run(); p.waitUntilExit() }
+        let account = DeviceKey.file.lastPathComponent
+
+        DeviceKey.delete()
+        DeviceKey.forgetAskedForTest()
+        check(DeviceKey.load() == nil, "starts with no key")
+        DeviceKey.save("key-one")
+        check(DeviceKey.load() == "key-one", "saves and reads the key from its file")
+        check(perms(DeviceKey.file.path) == 0o600 && perms(DeviceKey.file.deletingLastPathComponent().path) & 0o077 == 0,
+              "only you can read it (file \(String(perms(DeviceKey.file.path), radix: 8)))")
+        DeviceKey.save("key-two")
+        check(DeviceKey.load() == "key-two", "saving again replaces it")
+
+        // a key Hearth 1.1–1.2 left in the Keychain, readable by this build: moved without any dialog
+        DeviceKey.delete()
+        DeviceKey.saveLegacyForTest("old-key")
+        let (r1, asked1) = move()
+        check(r1 == .moved && !asked1 && DeviceKey.load() == "old-key", "an old Keychain key moves to the file, no dialog")
+        check(DeviceKey.legacyStatusForTest() == errSecItemNotFound, "and leaves the Keychain")
+        let (r2, asked2) = move()
+        check(r2 == .nothing && !asked2, "nothing more to do next launch")
+
+        // a key saved by another build (here: the security tool), which macOS would ask about
+        DeviceKey.delete()
+        cli(["add-generic-password", "-s", "app.hearth.cozy", "-a", account, "-w", "other-build-key"])
+        let quiet = DeviceKey.legacyStatusForTest()
+        check(quiet != errSecSuccess && quiet != errSecItemNotFound, "a key from another build is noticed without a dialog (status \(quiet))")
+        UserDefaults.standard.set(true, forKey: "secretSantaKeychainAsked")
+        let (r3, asked3) = move()
+        check(r3 == .nothing && !asked3 && DeviceKey.load() == nil, "once asked, never asked again")
+        cli(["delete-generic-password", "-s", "app.hearth.cozy", "-a", account])
+
+        DeviceKey.save("key-three")
+        DeviceKey.delete()
+        check(DeviceKey.load() == nil && !FileManager.default.fileExists(atPath: DeviceKey.file.path), "disconnecting removes the file")
+        DeviceKey.forgetAskedForTest()
+        print(failures == 0 ? "all key checks passed" : "\(failures) key check(s) FAILED")
     }
 }

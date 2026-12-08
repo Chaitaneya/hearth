@@ -108,6 +108,13 @@ export function sayError(e: unknown): string {
     case 'code_invalid': return 'That code didn’t work. Codes last 10 minutes: get a fresh one and try again.'
     case 'device_unknown': return 'This Mac isn’t connected any more. Connect it again from the website.'
     case 'draw_failed': return 'The sleigh couldn’t draw names just now. Try again in a minute.'
+    // notes from your Santa
+    case 'note_required': return 'Write a few words first.'
+    case 'note_has_link': return 'Notes can’t have links. Hints in words work better anyway.'
+    case 'note_has_contact': return 'Leave out phone numbers and emails, or they’d know it’s you.'
+    case 'notes_closed': return 'Notes are closed now: the exchange has happened.'
+    case 'notes_off': return 'They’ve turned off notes. Your gift still says it all.'
+    case 'notes_paused': return 'Notes are paused for a little while. Try again later.'
     // the reveal
     case 'not_drawn': return 'Names haven’t been drawn yet, so there’s nobody to reveal.'
     case 'already_revealed': return 'The Santas in this circle have already been revealed.'

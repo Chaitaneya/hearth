@@ -46,6 +46,9 @@ export interface CircleView {
   /** Organizer only, after the draw: how many have opened their mission, and whether names can be drawn again. */
   opened?: number
   can_redraw?: boolean
+  /** Organizer only, after the draw: how many gifts their Santas say they have (a count, never whose). */
+  gifts_ready?: number
+  gifts_total?: number
 }
 
 /** Settings as the API takes them (start and change). */

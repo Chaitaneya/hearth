@@ -20,6 +20,11 @@ MainActor.assumeIsolated {
         SantaTest.run(code: args[i + 1])
         exit(0)
     }
+    if args.contains("--keytest") {
+        // HEARTH_API=http://localhost:9 Hearth --keytest: where the Secret Santa key lives (no Keychain dialogs)
+        KeyTest.run()
+        exit(0)
+    }
     if let i = args.firstIndex(of: "--missioncard"), i + 1 < args.count {
         // sample mission and reveal cards, rendered to PNG (fictional people)
         let c = SantaCircle(id: "x", name: "Design team", status: "drawn", gifts: 2, exchange_at: "2026-12-18T12:30:00Z", draw_at: "2026-12-15T12:30:00Z",
@@ -43,6 +48,22 @@ MainActor.assumeIsolated {
                                                                              SantaReveal(loop: 3, hidden: true)], chose_mystery: false)
         let quiet = SantaCircleMissions(circle: r, missions: [full], santas: [SantaReveal(loop: 1, hidden: true)], chose_mystery: true)
         for (name, cm) in [("reveal-one", shown), ("reveal-mixed", mixed), ("reveal-mystery", quiet)] { png(RevealCardView(reveal: cm), name) }
+        // notes: one from your Santa (postmarked), and the letter you write
+        var d = c; d = SantaCircle(id: "x", name: "Design team", status: "drawn", gifts: 1, exchange_at: "2026-12-18T12:30:00Z", draw_at: "2026-12-15T12:30:00Z",
+                                   drawn_at: nil, timezone: "Asia/Kolkata", budget_amount: 1000, budget_currency: "INR", is_organizer: false, has_wish: true)
+        let note = SantaNote(id: "n1", loop: 1, body: "Your plants have been looking a little thirsty lately. Just saying. Hope Monday is gentle with you ☕",
+                             at: "2026-12-09T01:30:00Z")
+        let box = SantaCircleMissions(circle: d, missions: [full], notes: [note], muted_loops: [])
+        png(NoteCardView(box, note), "note-card")
+        png(WriteCardView(circle: d, mission: SantaMission(loop: 1, opened: true, giftee: full.giftee)), "write-empty")
+        png(WriteCardView(circle: d, mission: SantaMission(loop: 1, opened: true, giftee: full.giftee,
+                                                           note_today: SantaNoteToday(body: "Rumour has it you've been eyeing a new board game. The elves are taking notes.", deliver_at: "2026-12-09T01:30:00Z"))), "write-sent")
+        for (name, img) in [("envelope", NoteArt.full()), ("envelope-body", NoteArt.body()), ("envelope-flap", NoteArt.flap())] {
+            try? NSBitmapImageRep(cgImage: Pix.upscale(img, 8)).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
+        }
+        // toasts: words only, and with a pixel icon
+        png(ToastView(text: "The cat is getting grumpy. Let her rest for a bit.", icon: nil), "toast")
+        png(ToastView(text: "New for your snowman: Red scarf", icon: Pix.upscale(GiftArt.full(GiftArt.missionLook), 2)), "toast-icon")
         let gift = Pix.upscale(GiftArt.full(GiftArt.revealLook), 8)
         try? NSBitmapImageRep(cgImage: gift).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("reveal-gift.png"))
         exit(0)

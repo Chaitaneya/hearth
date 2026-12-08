@@ -506,6 +506,82 @@ try {
     eq([e.circle.status, e.santas.length, typeof e.santas[0].name], ['revealed', 1, 'string'], 'reveal on the Mac')
     eq((await dev('POST', '/api/device/disconnect', t3)).status, 200, 'disconnect')
   })
+  // ───────── notes from your Santa, "I have their gift", muting ─────────
+  let nc, riyaGiftee
+  const tokOf = { Olivia: orgTok, Riya: riyaTok, Dani: daniTok }
+  await check('a fresh drawn circle for notes (Dani organizes)', async () => {
+    nc = await (await post('/api/circles', daniTok, { ...circle, name: 'Notes', gifts: 1 })).json()
+    for (const [name, tok] of [['Dani', daniTok], ['Riya', riyaTok], ['Olivia', orgTok]]) {
+      eq((await post(`/api/invite/${nc.invite_code}/join`, tok, { display_name: name })).status, 200, 'join')
+    }
+    eq((await post(`/api/circles/${nc.id}/draw`, daniTok)).status, 200, 'draw')
+    riyaGiftee = (await entryOf(riyaTok, nc.id)).missions[0].giftee.name
+  })
+  await check('notes need sign-in, and only go to your own giftee', async () => {
+    await expectErr(await post(`/api/missions/${nc.id}/note`, null, { loop: 1, body: 'hi' }), 401, 'signed_out')
+    await expectErr(await post(`/api/missions/${nc.id}/note`, toks.Esha, { loop: 1, body: 'hi' }), 404, 'not_found')
+  })
+  await check('notes are checked: length, links, contact details, rude words, bad input', async () => {
+    const send = (body) => post(`/api/missions/${nc.id}/note`, riyaTok, body)
+    await expectErr(await send({ loop: 1 }), 400, 'note_required')
+    await expectErr(await send({ loop: 1, body: '   ' }), 400, 'note_required')
+    await expectErr(await send({ loop: 1, body: 'x'.repeat(151) }), 400, 'too_long')
+    await expectErr(await send({ loop: 1, body: 'look at www.example.com/gift' }), 400, 'note_has_link')
+    await expectErr(await send({ loop: 1, body: 'call me 98765 43210' }), 400, 'note_has_contact')
+    await expectErr(await send({ loop: 1, body: 'you are a bitch' }), 400, 'please_rephrase')
+    await expectErr(await send({ loop: 9, body: 'hi' }), 400, 'bad_loop')
+  })
+  await check('a note waits until the morning, then the giftee has it (never who wrote it)', async () => {
+    const r = await post(`/api/missions/${nc.id}/note`, riyaTok, { loop: 1, body: '  Hope your week   is cozy ☕  ' })
+    eq(r.status, 200, 'send'); const b = await r.json(); eq(b.body, 'Hope your week is cozy ☕', 'tidied')
+    if (!(Date.parse(b.deliver_at) > Date.now())) throw new Error('arrives in the future')
+    eq((await entryOf(riyaTok, nc.id)).missions[0].note_today.body, 'Hope your week is cozy ☕', 'waiting to go')
+    eq((await entryOf(tokOf[riyaGiftee], nc.id)).notes.length, 0, 'not yet')
+    await psql([], `update hearth.notes set deliver_at = now() - interval '1 minute' where circle_id = '${nc.id}';`)
+    const e = await entryOf(tokOf[riyaGiftee], nc.id)
+    eq([e.notes.length, e.notes[0].body, e.notes[0].loop], [1, 'Hope your week is cozy ☕', 1], 'arrived')
+    if (JSON.stringify(e).includes('Riya')) throw new Error('the note gave Riya away')
+  })
+  await check('the giftee can turn notes off (the Santa is told) and back on', async () => {
+    eq((await post(`/api/missions/${nc.id}/mute`, tokOf[riyaGiftee], { loop: 1, muted: true })).status, 200, 'mute')
+    eq((await entryOf(tokOf[riyaGiftee], nc.id)).notes.length, 0, 'hidden')
+    eq((await entryOf(riyaTok, nc.id)).missions[0].notes_off, true, 'Santa told')
+    await psql([], `update hearth.notes set sent_on = sent_on - 1 where circle_id = '${nc.id}';`)
+    await expectErr(await post(`/api/missions/${nc.id}/note`, riyaTok, { loop: 1, body: 'still there?' }), 400, 'notes_off')
+    await expectErr(await post(`/api/missions/${nc.id}/mute`, tokOf[riyaGiftee], { loop: 1, muted: 'yes' }), 400, 'bad_muted')
+    eq((await post(`/api/missions/${nc.id}/mute`, tokOf[riyaGiftee], { loop: 1, muted: false })).status, 200, 'unmute')
+    eq((await entryOf(tokOf[riyaGiftee], nc.id)).notes.length, 1, 'back')
+  })
+  await check('"I have their gift": the organizer sees a count, never whose', async () => {
+    eq((await post(`/api/missions/${nc.id}/ready`, riyaTok, { loop: 1, ready: true })).status, 200, 'ready')
+    eq((await entryOf(riyaTok, nc.id)).missions[0].gift_ready, true, 'ticked')
+    const v = await (await get(`/api/circles/${nc.id}`, daniTok)).json()
+    eq([v.gifts_ready, v.gifts_total], [1, 3], 'count')
+    if (JSON.stringify(v.people).includes('ready')) throw new Error('whose gift leaked')
+    await expectErr(await post(`/api/missions/${nc.id}/ready`, riyaTok, { loop: 1 }), 400, 'bad_ready')
+  })
+  await check('a note can be reported by the person who got it (hidden at once)', async () => {
+    const id = (await entryOf(tokOf[riyaGiftee], nc.id)).notes[0].id
+    const other = Object.keys(tokOf).find((n) => n !== riyaGiftee)
+    await expectErr(await post(`/api/notes/${id}/report`, tokOf[other]), 404, 'not_found')
+    await expectErr(await post('/api/notes/not-a-note/report', riyaTok), 404, 'not_found')
+    eq((await post(`/api/notes/${id}/report`, tokOf[riyaGiftee])).status, 200, 'report')
+    eq((await entryOf(tokOf[riyaGiftee], nc.id)).notes.length, 0, 'hidden')
+  })
+  await check('from a Mac: write a note, tick the gift, turn notes off and on', async () => {
+    const c = await (await post('/api/connect/start', daniTok)).json()
+    const t4 = (await (await dev('POST', '/api/connect/finish', null, { code: c.code })).json()).token
+    eq((await dev('POST', '/api/device/note', t4, { circle: nc.id, loop: 1, body: 'From my Mac' })).status, 200, 'note')
+    await expectErr(await dev('POST', '/api/device/note', t4, { circle: nc.id, loop: 1, body: 'www.x.com/y' }), 400, 'note_has_link')
+    eq((await dev('POST', '/api/device/ready', t4, { circle: nc.id, loop: 1, ready: true })).status, 200, 'ready')
+    eq((await dev('POST', '/api/device/mute', t4, { circle: nc.id, loop: 1, muted: true })).status, 200, 'mute')
+    eq((await dev('POST', '/api/device/mute', t4, { circle: nc.id, loop: 1, muted: false })).status, 200, 'unmute')
+    await expectErr(await dev('POST', '/api/device/note', null, { circle: nc.id, loop: 1, body: 'hi' }), 401, 'device_unknown')
+    const s = await (await dev('GET', '/api/device/sync', t4)).json()
+    const m = s.missions.find((x) => x.circle.id === nc.id).missions[0]
+    eq([m.note_today.body, m.gift_ready], ['From my Mac', true], 'synced back')
+    eq((await dev('POST', '/api/device/disconnect', t4)).status, 200, 'disconnect')
+  })
 } finally {
   worker.kill('SIGTERM')
   fake.close()

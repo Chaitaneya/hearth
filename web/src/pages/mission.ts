@@ -2,11 +2,13 @@ import '../main'
 import { sayError } from '../lib/api'
 import { calendarLink, call, money, when, type CircleCard } from '../lib/circle'
 import { catSays, next, signedIn } from '../lib/flow'
+import { desk, mailbox, unseenNotes, type Note, type NoteToday } from '../lib/notes'
 import { h } from '../lib/ui'
 
 // /mission: who you're Secret Santa for, for people without a Mac (and anyone who'd rather look here).
 // Read-only. Each mission starts as a wrapped gift; opening it tells the organizer's count (never who has whom).
-// On exchange day a gold gift appears too: who your own Secret Santa was (never anyone else's).
+// Under each mission: "I have their gift" and today's note to your giftee. Notes from your own Santa arrive as
+// sealed envelopes. On exchange day a gold gift appears too: who your own Secret Santa was (never anyone else's).
 
 interface Giftee {
   name: string
@@ -19,10 +21,22 @@ interface Giftee {
   x: string | null
   instagram: string | null
 }
-interface Mission { loop: number; opened: boolean; giftee: Giftee }
+interface Mission {
+  loop: number; opened: boolean; giftee: Giftee
+  gift_ready: boolean; notes_off: boolean; note_today: NoteToday | null
+}
 /** Once revealed: your Santa in each loop, by name, or hidden (both_agree and not both said yes). */
 interface Santa { loop: number; name?: string; hidden?: true }
-interface Drawn { circle: CircleCard; missions: Mission[]; santas?: Santa[]; chose_mystery: boolean }
+interface Drawn { circle: CircleCard; missions: Mission[]; santas?: Santa[]; chose_mystery: boolean; notes: Note[]; muted_loops: number[] }
+
+/** Notes and "I have their gift" are for the weeks before the exchange. */
+const before = (c: CircleCard) => c.status === 'drawn' && Date.parse(c.exchange_at) > Date.now()
+/** An opened mission, and under it the Santa's desk. */
+const opened = (c: CircleCard, m: Mission, of: number, pop = false): Node[] => {
+  const shown = card(c, m, of)
+  if (pop) shown.classList.add('mission--pop')
+  return before(c) ? [shown, desk(c, m)] : [shown]
+}
 
 const IDEAS = 'No wish yet. Safe bets within the budget: something cozy, a good snack box, a plant, or a nice notebook.'
 
@@ -62,9 +76,7 @@ function wrapped(c: CircleCard, m: Mission, of: number) {
     try {
       await call(`/missions/${c.id}/open`, { body: { loop: m.loop } })
       m.opened = true
-      const shown = card(c, m, of)
-      shown.classList.add('mission--pop')
-      box.replaceWith(shown)
+      box.replaceWith(...opened(c, m, of, true))
     } catch (e) {
       open.removeAttribute('disabled')
       box.append(h('p', { class: 'say', role: 'alert' }, sayError(e)))
@@ -162,6 +174,8 @@ if (!me.circles.length) {
   catSays(`Hi ${me.name}!`, 'Names haven’t been drawn yet. On draw day, a wrapped gift appears here for each circle.')
 } else if (drawn.some((d) => named(d).length && !seen(d))) {
   catSays('Exchange day! 🎉', 'Open the gold gift to see who your Secret Santa was.')
+} else if (drawn.some((d) => unseenNotes({ ...d, notes: d.notes ?? [], muted_loops: [] }))) {
+  catSays('A note came by sleigh.', 'Your Secret Santa wrote to you. It’s waiting below, still sealed.')
 } else {
   catSays(drawn.some((d) => d.missions.some((m) => !m.opened)) ? 'The sleigh came by.' : 'Your missions.',
     'Only you can see these. Not even the organizer knows who has whom.')
@@ -173,7 +187,8 @@ next(
     return [
       h('h2', { class: 'sub' }, d.circle.name),
       revealed && d.santas?.length ? revealGift(d) : null,
-      ...d.missions.map((m) => (m.opened ? card(d.circle, m, d.missions.length) : wrapped(d.circle, m, d.missions.length))),
+      ...d.missions.flatMap((m) => (m.opened ? opened(d.circle, m, d.missions.length) : [wrapped(d.circle, m, d.missions.length)])),
+      mailbox({ ...d, notes: d.notes ?? [], muted_loops: d.muted_loops ?? [] }),
       revealed ? null : revealNote(d),
       revealed ? null : h('div', { class: 'row' }, calendarLink(d.circle)),
     ]

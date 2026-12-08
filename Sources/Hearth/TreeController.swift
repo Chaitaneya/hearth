@@ -81,8 +81,8 @@ final class TreeController {
 
     func addGift(_ g: Gift, animated: Bool) {
         guard g.slot < TreeGeo.slots.count, nodes[g.id] == nil else { return }
-        let look = GiftArt.look(for: g)
-        let dm = GiftArt.dims(look)
+        let parts = GiftArt.parts(for: g)
+        let dm = parts.dims
         let W = dm.W, H = dm.H
         let (base, z) = TreeGeo.slots[g.slot]
 
@@ -100,8 +100,8 @@ final class TreeController {
             c.addSublayer(glow)
         }
 
-        let body = L.image(GiftArt.body(look), frame: CGRect(x: 0, y: 0, width: W, height: dm.bodyH))
-        let lid = L.image(GiftArt.lid(look), frame: CGRect(x: 0, y: dm.bodyH - dm.overlap, width: W, height: dm.lidH))
+        let body = L.image(parts.body, frame: CGRect(x: 0, y: 0, width: W, height: dm.bodyH))
+        let lid = L.image(parts.lid, frame: CGRect(x: 0, y: dm.bodyH - dm.overlap, width: W, height: dm.lidH))
         c.addSublayer(body)
         c.addSublayer(lid)
 

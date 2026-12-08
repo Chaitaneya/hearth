@@ -41,7 +41,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         cat.onRampage = { [unowned self] in self.catRampage() }
         tree.onOpen = { [unowned self] gift, frame in
             if let m = gift.mission {
-                if m.isReveal { self.openReveal(circle: m.circle, near: frame) } else { self.openMission(circle: m.circle, loop: m.loop, near: frame) }
+                if let id = m.noteID { self.openNote(id: id, near: frame) }
+                else if m.isReveal { self.openReveal(circle: m.circle, near: frame) }
+                else { self.openMission(circle: m.circle, loop: m.loop, near: frame) }
                 return
             }
             self.store.recordOpen()
@@ -193,7 +195,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setupSecretSanta() {
         let santa = SecretSanta.shared
-        santa.onNewGifts = { [unowned self] missions, reveals in self.deliverGifts(missions: missions, reveals: reveals) }
+        santa.onNewGifts = { [unowned self] missions, reveals, notes in self.deliverGifts(missions: missions, reveals: reveals, notes: notes) }
+        santa.onKeychainAsk = { [unowned self] in
+            Toast.show("macOS will ask about Hearth’s keychain one last time. Click Allow: updates won’t ask again.",
+                       icon: nil, near: self.cat.panel.frame, level: self.level(+2))
+        }
         santa.onDisconnected = { [unowned self] in
             Toast.show("This Mac was disconnected from Secret Santa.", icon: nil, near: self.cat.panel.frame, level: self.level(+2))
         }
@@ -222,9 +228,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// The sleigh brings Secret Santa gifts in one special flyover: a red gift per mission (draw day) and a gold one
-    /// per revealed circle (exchange day: who your Santa was).
-    private func deliverGifts(missions: [(SantaCircle, SantaMission)], reveals: [SantaCircleMissions]) {
+    /// The sleigh brings Secret Santa gifts in one special flyover: a red gift per mission (draw day), an envelope per
+    /// note from your Santa (mornings), and a gold one per revealed circle (exchange day: who your Santa was).
+    private func deliverGifts(missions: [(SantaCircle, SantaMission)], reveals: [SantaCircleMissions], notes: [(SantaCircleMissions, SantaNote)]) {
         guard !store.hidden, !paused else { return }              // they'll come at the next sync
         var used = Set(store.gifts.map(\.slot))
         var gifts: [Gift] = []
@@ -238,6 +244,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             return (key, MissionRef(circle: cm.circle.id, loop: 0, key: key),
                     "Exchange day! See who your Secret Santa was in the menu: Secret Santa → \(cm.circle.name).")
         }
+        wanted += notes.map { cm, n in
+            let key = SecretSanta.noteKey(n)
+            return (key, MissionRef(circle: cm.circle.id, loop: n.loop, key: key),
+                    "A note from your Secret Santa came by sleigh. Read it from the menu: Secret Santa → \(cm.circle.name).")
+        }
         for w in wanted {
             guard !store.gifts.contains(where: { $0.mission?.key == w.key }) else { continue }
             guard let slot = [4, 5, 3, 6, 2, 0, 1].first(where: { !used.contains($0) }) else {
@@ -247,23 +258,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 continue
             }
             used.insert(slot)
-            gifts.append(Gift(seed: UInt64.random(in: 1...UInt64.max), rarity: .legendary, arrived: Date(), slot: slot,
+            gifts.append(Gift(seed: UInt64.random(in: 1...UInt64.max), rarity: w.ref.isNote ? .rare : .legendary, arrived: Date(), slot: slot,
                               sleptSeconds: 0, sender: nil, mission: w.ref))
         }
         guard !gifts.isEmpty else { return }
-        let anyMission = gifts.contains { $0.mission?.isReveal == false }, anyReveal = gifts.contains { $0.mission?.isReveal == true }
+        let refs = gifts.compactMap(\.mission)
+        let anyNote = refs.contains { $0.isNote }
+        let anyReveal = refs.contains { $0.isReveal }
+        let anyMission = refs.contains { !$0.isNote && !$0.isReveal }
         SantaFlyover.fly(over: tree.panel, drops: gifts.count) { [weak self] k in
             guard let self, k < gifts.count else { return }
             self.store.addGift(gifts[k])
             self.tree.addGift(gifts[k], animated: true)
             if let key = gifts[k].mission?.key { self.store.deliveredMissions.append(key) }
             if k == 0 {
-                let say = anyMission && anyReveal ? "The sleigh brought Secret Santa gifts! 🎅 Red: your mission. Gold: who your Santa was."
-                        : anyReveal ? "Exchange day! 🎁 Open the gold gift to see who your Secret Santa was."
-                        : "The sleigh brought your Secret Santa mission! 🎅 Open the red gift."
+                let say = anyReveal ? (anyMission || anyNote ? "The sleigh brought Secret Santa gifts! 🎅 The gold one: who your Santa was."
+                                                             : "Exchange day! 🎁 Open the gold gift to see who your Secret Santa was.")
+                        : anyMission ? (anyNote ? "The sleigh brought your Secret Santa mission, and a note! 🎅"
+                                                : "The sleigh brought your Secret Santa mission! 🎅 Open the red gift.")
+                        : "A note came by sleigh ✉️ Open the envelope under the tree."
                 Toast.show(say, icon: nil, near: self.tree.panel.frame, level: self.level(+2))
             }
         }
+    }
+
+    private func openNote(id: String, near frame: CGRect) {
+        guard let (cm, n) = SecretSanta.shared.last?.note(id: id) else {
+            alert("This note isn’t here any more", "Notes from a Santa you turned off, or a note you reported, don’t show. Hearth checks again at the next sync.")
+            SecretSanta.shared.sync(force: true)
+            return
+        }
+        MissionCard.showNote(cm, n, near: frame, level: level(+2))
     }
 
     private func openReveal(circle: String, near frame: CGRect) {
@@ -321,10 +346,42 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         i.isEnabled = false
                         sm.addItem(i)
                     } else {
+                        let cm = s.missions.first { $0.circle.id == c.id }
                         for m in missions {
                             let i = NSMenuItem(title: "\(c.name) · you’re gifting \(m.giftee.name)", action: #selector(openMissionFromMenu(_:)), keyEquivalent: "")
                             i.target = self
                             i.representedObject = [c.id, String(m.loop)]
+                            sm.addItem(i)
+                            guard cm?.isBeforeExchange == true else { continue }
+                            // your desk: the gift, and today's note
+                            let ready = NSMenuItem(title: "I Have \(m.giftee.name)’s Gift", action: #selector(toggleGiftReady(_:)), keyEquivalent: "")
+                            ready.target = self
+                            ready.state = m.gift_ready == true ? .on : .off
+                            ready.indentationLevel = 1
+                            ready.representedObject = [c.id, String(m.loop)]
+                            sm.addItem(ready)
+                            let write = NSMenuItem(title: m.notes_off == true ? "\(m.giftee.name) Turned Off Notes"
+                                                   : m.note_today != nil ? "Change Today’s Note to \(m.giftee.name)…" : "Write to \(m.giftee.name)…",
+                                                   action: m.notes_off == true ? nil : #selector(writeFromMenu(_:)), keyEquivalent: "")
+                            write.target = self
+                            write.isEnabled = m.notes_off != true
+                            write.indentationLevel = 1
+                            write.representedObject = [c.id, String(m.loop)]
+                            sm.addItem(write)
+                        }
+                        // notes your Santa sent you
+                        if let latest = cm?.notes?.first {
+                            let n = cm?.notes?.count ?? 1
+                            let i = NSMenuItem(title: "\(c.name) · \(n == 1 ? "a note" : "\(n) notes") from your Santa ✉️", action: #selector(openNoteFromMenu(_:)), keyEquivalent: "")
+                            i.target = self
+                            i.representedObject = latest.id
+                            sm.addItem(i)
+                        }
+                        for loop in cm?.muted_loops ?? [] where cm?.isBeforeExchange == true {
+                            let i = NSMenuItem(title: "Turn Notes from \(c.gifts > 1 ? "Secret Santa #\(loop)" : "Your Santa") Back On", action: #selector(unmuteFromMenu(_:)), keyEquivalent: "")
+                            i.target = self
+                            i.indentationLevel = 1
+                            i.representedObject = [c.id, String(loop)]
                             sm.addItem(i)
                         }
                     }
@@ -346,6 +403,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openConnectPage() { NSWorkspace.shared.open(SecretSanta.base.appendingPathComponent("connect")) }
     @objc private func openMissionPage() { NSWorkspace.shared.open(SecretSanta.base.appendingPathComponent("mission")) }
     @objc private func syncNow() { SecretSanta.shared.sync(force: true) }
+    @objc private func toggleGiftReady(_ item: NSMenuItem) {
+        guard let v = item.representedObject as? [String], v.count == 2, let loop = Int(v[1]) else { return }
+        SecretSanta.shared.setGiftReady(circle: v[0], loop: loop, ready: item.state != .on)
+    }
+    @objc private func writeFromMenu(_ item: NSMenuItem) {
+        guard let v = item.representedObject as? [String], v.count == 2, let loop = Int(v[1]),
+              let (c, m) = SecretSanta.shared.last?.mission(circle: v[0], loop: loop) else { return }
+        MissionCard.showWriter(circle: c, mission: m, near: tree.panel.frame, level: level(+2))
+    }
+    @objc private func openNoteFromMenu(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? String else { return }
+        openNote(id: id, near: tree.panel.frame)
+    }
+    @objc private func unmuteFromMenu(_ item: NSMenuItem) {
+        guard let v = item.representedObject as? [String], v.count == 2, let loop = Int(v[1]) else { return }
+        Task { @MainActor in
+            do { try await SecretSanta.shared.muteNotes(circle: v[0], loop: loop, muted: false) }
+            catch let e as SantaError { self.alert("Couldn’t turn notes back on", e.message) }
+            catch {}
+        }
+    }
     @objc private func openRevealFromMenu(_ item: NSMenuItem) {
         guard let id = item.representedObject as? String else { return }
         openReveal(circle: id, near: tree.panel.frame)

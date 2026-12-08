@@ -33,7 +33,7 @@ async function visitor(req: Request, cfg: Config): Promise<string | null> {
   return ip ? (await sha256hex(`${cfg.secretKey.slice(-12)}:${ip}`)).slice(0, 16) : null
 }
 /** `Authorization: Device <key>` → the key's hash. */
-async function deviceHash(req: Request): Promise<string> {
+export async function deviceHash(req: Request): Promise<string> {
   const m = /^Device\s+(\S+)$/.exec(req.headers.get('authorization') ?? '')
   if (!m?.[1] || !TOKEN.test(m[1])) throw new HttpError(401, 'device_unknown')
   return sha256hex(m[1])

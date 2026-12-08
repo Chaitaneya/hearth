@@ -6,6 +6,7 @@ import {
 import { rpc } from './db'
 import { connectFinish, connectStart, deviceDisconnect, deviceOpen, deviceSync, myDevices, revokeDevice } from './devices'
 import { config, type Config, type Env } from './env'
+import { deviceMute, deviceNote, deviceReady, giftReady, muteNotes, reportNote, sendNote } from './notes'
 import { fail, HttpError, json, readJson } from './http'
 
 type Handler = (req: Request, cfg: Config, ...params: string[]) => Promise<Response>
@@ -35,6 +36,13 @@ const routes: [method: string, path: string, handler: Handler][] = [
   ['POST', '/api/device/open', deviceOpen],
   ['POST', '/api/device/disconnect', deviceDisconnect],
   ['POST', '/api/missions/:id/open', openMission],
+  ['POST', '/api/missions/:id/note', sendNote],
+  ['POST', '/api/missions/:id/ready', giftReady],
+  ['POST', '/api/missions/:id/mute', muteNotes],
+  ['POST', '/api/notes/:id/report', reportNote],
+  ['POST', '/api/device/note', deviceNote],
+  ['POST', '/api/device/ready', deviceReady],
+  ['POST', '/api/device/mute', deviceMute],
 ]
 const table = routes.map(([method, path, handler]) => ({
   method,

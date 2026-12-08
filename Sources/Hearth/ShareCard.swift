@@ -49,7 +49,7 @@ enum ShareCard {
             // still-wrapped gifts under the tree
             for (i, slot) in [3, 4, 5].enumerated() {
                 let g = Gift(seed: gift.seed &+ UInt64(i + 1) &* 7919, rarity: .common, arrived: Date(), slot: slot, sleptSeconds: 0)
-                let img = GiftArt.full(GiftArt.look(for: g))
+                let img = GiftArt.picture(for: g)
                 let (base, _) = TreeGeo.slots[slot]
                 let sz = Pix.size(img)
                 put(img, to, CGRect(x: base.x - sz.width / 2, y: base.y, width: sz.width, height: sz.height))

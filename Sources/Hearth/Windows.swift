@@ -31,6 +31,7 @@ final class PetPanel: NSPanel {
         ignoresMouseEvents = true
         acceptsMouseMovedEvents = true
         animationBehavior = .none
+        appearance = NSAppearance(named: .aqua)   // the art and cards are drawn for the light look, Dark mode or not
     }
 
     override var canBecomeKey: Bool { false }

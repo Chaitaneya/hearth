@@ -58,6 +58,13 @@ export function checkWish(text: string | null | undefined): void {
   checkShort(text, 'wish')
 }
 
+/** Notes from your Santa: same rules as wishes (no links, no contact details, nothing rude), their own codes. */
+export function checkNote(text: string): void {
+  if (/https?:\/\/|www\.|\b[a-z0-9-]+\.[a-z]{2,6}\/\S/i.test(text)) throw new HttpError(400, 'note_has_link')
+  if (/[\w.+-]+@[\w-]+\.[\w.]+/.test(text) || /(\d[\s()+.-]*){8,}/.test(text)) throw new HttpError(400, 'note_has_contact')
+  checkShort(text, 'note')
+}
+
 // ───────── wishlist links ─────────
 const AMAZON = /^(?:[a-z0-9-]+\.)*amazon\.(?:com|in|ca|de|fr|it|es|nl|se|pl|ae|sa|sg|eg|co\.uk|co\.jp|com\.au|com\.mx|com\.br|com\.tr|com\.be)$/
 const SHOPS = [
