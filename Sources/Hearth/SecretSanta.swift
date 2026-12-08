@@ -4,6 +4,7 @@ import Security
 // Secret Santa on the Mac. The website's "Connect my Mac" opens hearth://connect?code=…; this Mac trades the code
 // for a device key (kept in the Keychain) and from then on syncs quietly: your circles and your missions. No
 // accounts or passwords in the app. Everything synced is cached, so the menu works offline.
+// On exchange day the sync also says who your own Secret Santa was (the reveal), and the sleigh brings a gold gift.
 
 struct SantaCircle: Codable, Equatable {
     let id: String
@@ -13,6 +14,7 @@ struct SantaCircle: Codable, Equatable {
     let exchange_at: String
     let draw_at: String
     let drawn_at: String?
+    var revealed_at: String? = nil
     let timezone: String
     let budget_amount: Int?
     let budget_currency: String?
@@ -35,9 +37,23 @@ struct SantaMission: Codable, Equatable {
     var opened: Bool
     let giftee: SantaGiftee
 }
+/// After the reveal: your Santa in one loop, by name, or hidden ("only if both say yes" and you didn't both).
+struct SantaReveal: Codable, Equatable {
+    let loop: Int
+    var name: String? = nil
+    var hidden: Bool? = nil
+}
 struct SantaCircleMissions: Codable, Equatable {
     let circle: SantaCircle
     var missions: [SantaMission]
+    /// Only there once the circle is revealed.
+    var santas: [SantaReveal]? = nil
+    /// You said no to the reveal in an "only if both say yes" circle.
+    var chose_mystery: Bool? = nil
+
+    var isRevealed: Bool { circle.status == "revealed" && santas != nil }
+    /// The names you may see (the rest stay a mystery).
+    var santaNames: [String] { (santas ?? []).compactMap(\.name) }
 }
 struct SantaSync: Codable, Equatable {
     let name: String?
@@ -49,6 +65,8 @@ struct SantaSync: Codable, Equatable {
         guard let cm = missions.first(where: { $0.circle.id == circle }), let m = cm.missions.first(where: { $0.loop == loop }) else { return nil }
         return (cm.circle, m)
     }
+    /// A revealed circle, by id.
+    func reveal(circle: String) -> SantaCircleMissions? { missions.first { $0.circle.id == circle && $0.isRevealed } }
 }
 
 /// The device key, in the login Keychain.
@@ -100,8 +118,8 @@ final class SecretSanta {
     /// The website and API. HEARTH_API=http://localhost:8790 points a test build at a local copy.
     nonisolated static var base: URL { URL(string: ProcessInfo.processInfo.environment["HEARTH_API"] ?? "https://santa.hearth-christmas.workers.dev")! }
 
-    /// Missions this Mac hasn't brought yet (newest sync). The app decides when the sleigh delivers them.
-    var onNewMissions: (([(SantaCircle, SantaMission)]) -> Void)?
+    /// Missions and reveals this Mac hasn't brought yet (newest sync). The app decides when the sleigh delivers them.
+    var onNewGifts: ((_ missions: [(SantaCircle, SantaMission)], _ reveals: [SantaCircleMissions]) -> Void)?
     var onDisconnected: (() -> Void)?
 
     private(set) var last: SantaSync?
@@ -174,9 +192,12 @@ final class SecretSanta {
                 Store.shared.santaCache = data
                 Store.shared.santaName = s.name
                 let delivered = Set(Store.shared.deliveredMissions)
-                let fresh = s.missions.flatMap { cm in cm.missions.map { (cm.circle, $0) } }
+                // missions until the exchange (a Mac connected afterwards doesn't get a mission for a swap that's over)
+                let fresh = s.missions.filter { $0.circle.status == "drawn" }.flatMap { cm in cm.missions.map { (cm.circle, $0) } }
                     .filter { !delivered.contains(SecretSanta.key($0.0, $0.1)) }
-                if !fresh.isEmpty { self.onNewMissions?(fresh) }
+                // a gold gift when there's a name to show (an all-mystery reveal just sits in the menu)
+                let reveals = s.missions.filter { $0.isRevealed && !$0.santaNames.isEmpty && !delivered.contains(SecretSanta.revealKey($0)) }
+                if !fresh.isEmpty || !reveals.isEmpty { self.onNewGifts?(fresh, reveals) }
             } catch SantaError.server("device_unknown") {
                 self.forget()                                   // disconnected from the website
             } catch {
@@ -212,6 +233,13 @@ final class SecretSanta {
 
     /// The same mission keeps its key; a new giftee (someone left, a latecomer) makes a new one, and a new gift.
     static func key(_ c: SantaCircle, _ m: SantaMission) -> String { "\(c.id)|\(m.loop)|\(m.giftee.name)" }
+    /// The reveal's gift keeps its key while the names stay the same (a late "yes" brings a new one).
+    static func revealKey(_ cm: SantaCircleMissions) -> String { "reveal|\(cm.circle.id)|\(cm.santaNames.joined(separator: ","))" }
+
+    /// "Olivia", "Olivia & Arjun", "Olivia, Arjun & Riya"
+    static func together(_ names: [String]) -> String {
+        names.count < 2 ? names.joined() : names.dropLast().joined(separator: ", ") + " & " + names.last!
+    }
 
     /// A code from hearth://connect?code=… (or typed by hand): letters and digits only.
     static func code(from url: URL) -> String? {

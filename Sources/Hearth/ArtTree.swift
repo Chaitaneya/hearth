@@ -192,9 +192,12 @@ struct GiftLook {
 }
 
 enum GiftArt {
+    static let missionLook = GiftLook(wrap: 0xC8202E, ribbon: 0xFFD84A, pattern: 3, wp: 16, hp: 12)
+    /// gold, red ribbon, white and green dots (pattern 4): unlike any gift Santa brings himself
+    static let revealLook = GiftLook(wrap: 0xFFC93C, ribbon: 0xC8202E, pattern: 4, wp: 16, hp: 12)
     static func look(for gift: Gift) -> GiftLook {
-        // a Secret Santa mission: hat red, gold ribbon, a size up
-        if gift.mission != nil { return GiftLook(wrap: 0xC8202E, ribbon: 0xFFD84A, pattern: 3, wp: 16, hp: 12) }
+        // a Secret Santa mission: hat red, gold ribbon, a size up. The reveal: the other way round, gold with a red ribbon.
+        if let m = gift.mission { return m.isReveal ? GiftArt.revealLook : GiftArt.missionLook }
         var r = Rand(gift.seed)
         switch gift.rarity {
         case .common:
@@ -232,6 +235,7 @@ enum GiftArt {
             case 1: if (x + y) % 4 == 0 { col = accent }
             case 2: if x % 3 == 0 && y % 3 == 1 { col = accent }
             case 3: if (x % 4 == 1 && y % 4 == 3) || (x % 4 == 3 && y % 4 == 1) { col = (g.wrap >> 16) > 0xC0 ? rgb(0xFFFFFF) : rgb(0xFFD84A) }
+            case 4: if x % 4 == 1 && y % 4 == 3 { col = rgb(0xFFFFFF) } else if x % 4 == 3 && y % 4 == 1 { col = rgb(0x2E9A4E) }
             default: break
             }
             return col

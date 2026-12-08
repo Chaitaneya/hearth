@@ -695,5 +695,29 @@ body[data-ch='2'] .display, body[data-ch='3'] .display { color: #ffe3b0; text-sh
 @keyframes wiggle { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
 @media (prefers-reduced-motion: reduce) { .mission--pop, .gift-btn:hover .gift-btn__box { animation: none; } }
 
+/* the reveal: a gold present with a red ribbon, and a card that pops out with pixel sparks */
+.gift-btn--gold { background: #fff0c2; }
+.gift-btn--gold:hover { background: #ffe6a0; }
+.gift-btn--gold .gift-btn__box {
+  background:
+    linear-gradient(var(--hat), var(--hat)) center / 8px 100% no-repeat,
+    linear-gradient(var(--hat), var(--hat)) 0 12px / 100% 6px no-repeat,
+    var(--gold);
+}
+.gift-btn--gold .gift-btn__box::before, .gift-btn--gold .gift-btn__box::after { background: var(--hat); }
+.mission--reveal::before { background: repeating-linear-gradient(90deg, var(--gold) 0 8px, var(--pine) 8px 16px); }
+.mission--reveal .mission__name { color: var(--pine); }
+.mission__name--quiet { font-size: clamp(30px, 8vw, 44px) !important; color: var(--muted) !important; }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i {
+  position: absolute; top: 0; left: var(--x); width: 8px; height: 8px; background: var(--c); opacity: 0;
+  animation: spark 1.8s steps(14) var(--d) forwards;
+}
+@keyframes spark {
+  0% { opacity: 1; transform: translate(0, -20px) rotate(0); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--dx), var(--fall)) rotate(270deg); }
+}
+
 /* ───────── /connect ───────── */
 .connect-code { margin: 6px 0 !important; font: 400 54px/1 var(--pixel) !important; letter-spacing: 0.12em; color: var(--ink) !important; }

@@ -108,6 +108,10 @@ export function sayError(e: unknown): string {
     case 'code_invalid': return 'That code didn’t work. Codes last 10 minutes: get a fresh one and try again.'
     case 'device_unknown': return 'This Mac isn’t connected any more. Connect it again from the website.'
     case 'draw_failed': return 'The sleigh couldn’t draw names just now. Try again in a minute.'
+    // the reveal
+    case 'not_drawn': return 'Names haven’t been drawn yet, so there’s nobody to reveal.'
+    case 'already_revealed': return 'The Santas in this circle have already been revealed.'
+    case 'exchange_over': return 'The gift exchange has happened, so that can’t change now.'
     default: return 'Something went wrong on our side. Try again in a minute.'
   }
 }

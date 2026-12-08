@@ -13,8 +13,8 @@ enum SantaTest {
         let santa = SecretSanta.shared
         DeviceKey.delete()
         Store.shared.deliveredMissions = []
-        var arrived: [(SantaCircle, SantaMission)] = []
-        santa.onNewMissions = { arrived = $0 }
+        var arrived: [(SantaCircle, SantaMission)] = [], reveals: [SantaCircleMissions] = []
+        santa.onNewGifts = { arrived = $0; reveals = $1 }
 
         let plain = code.uppercased().filter { $0.isLetter || $0.isNumber }
         check(SecretSanta.code(from: URL(string: "hearth://connect?code=\(plain)")!) == plain, "reads the code from a hearth:// link")
@@ -33,6 +33,21 @@ enum SantaTest {
         check(santa.isConnected && failed == nil, "connects with the website's code (\(failed ?? "ok"))")
         wait { !arrived.isEmpty }
         check(!arrived.isEmpty && santa.last?.circles.isEmpty == false, "syncs circles and brings the missions (\(arrived.map { $0.1.giftee.name }))")
+        check(arrived.allSatisfy { $0.0.status == "drawn" }, "missions only for circles whose exchange is still ahead")
+        // the reveal (if this person is in a revealed circle with a name to show)
+        let revealed = santa.last?.missions.filter { $0.isRevealed } ?? []
+        if revealed.contains(where: { !$0.santaNames.isEmpty }) {
+            check(!reveals.isEmpty && reveals.allSatisfy { !$0.santaNames.isEmpty }, "brings a gold gift for each reveal with a name (\(reveals.map { $0.santaNames }))")
+            check(reveals.allSatisfy { santa.last?.reveal(circle: $0.circle.id) != nil }, "finds a reveal by circle")
+            Store.shared.deliveredMissions = reveals.map { SecretSanta.revealKey($0) }
+            reveals = []
+            santa.sync(force: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(2))
+            check(reveals.isEmpty, "a delivered reveal isn't brought twice")
+        }
+        if revealed.contains(where: { $0.santaNames.isEmpty }) {
+            check(!reveals.contains { $0.santaNames.isEmpty }, "an all-mystery reveal brings no gift")
+        }
         if let (c, m) = arrived.first {
             check(santa.last?.mission(circle: c.id, loop: m.loop) != nil, "finds a mission by circle and loop")
             santa.markOpened(circle: c.id, loop: m.loop)

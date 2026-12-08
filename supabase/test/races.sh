@@ -72,4 +72,18 @@ wait
 [[ $(missions "$id") == 3 ]] || fail "two draws at once: $(missions "$id") missions"
 echo "  ✓ the organizer and the timer drawing at once make one draw"
 
+# 6. someone leaves just as the exchange time comes → the timer skips the busy circle, then reveals it next run
+read -r id code <<<"$(circle 19 20 21)"
+q -c "set role service_role; select public.api_join_circle('$(u 22)', '$code', 'D22'); select public.api_join_circle('$(u 23)', '$code', 'E23'); select public.api_draw_now('$(u 19)', '$id');" >/dev/null
+q -c "set session_replication_role = replica; update hearth.circles set draw_at = now() - interval '3 days', exchange_at = now() + interval '0.5 seconds' where id = '$id';" >/dev/null
+(q -c "begin; set role service_role; select public.api_leave_circle('$(u 23)', '$id'); select pg_sleep(1.5); commit;" >/dev/null) &
+sleep 0.9
+q -c "set role service_role; select public.api_reveal_due();" >/dev/null
+[[ $(q -c "select status from hearth.circles where id = '$id';") == drawn ]] || fail "the timer revealed a circle mid-leave"
+wait
+q -c "set role service_role; select public.api_reveal_due();" >/dev/null
+[[ $(q -c "select status from hearth.circles where id = '$id';") == revealed && $(members "$id") == 4 && $(missions "$id") == 4 ]] \
+  || fail "reveal after a leave: $(q -c "select status from hearth.circles where id = '$id';"), $(members "$id") members / $(missions "$id") missions"
+echo "  ✓ a leave as the exchange time comes finishes first; the next timer run reveals"
+
 echo "all races passed"

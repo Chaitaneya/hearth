@@ -21,7 +21,7 @@ MainActor.assumeIsolated {
         exit(0)
     }
     if let i = args.firstIndex(of: "--missioncard"), i + 1 < args.count {
-        // a sample mission card, rendered to PNG (fictional people)
+        // sample mission and reveal cards, rendered to PNG (fictional people)
         let c = SantaCircle(id: "x", name: "Design team", status: "drawn", gifts: 2, exchange_at: "2026-12-18T12:30:00Z", draw_at: "2026-12-15T12:30:00Z",
                             drawn_at: nil, timezone: "Asia/Kolkata", budget_amount: 1000, budget_currency: "INR", is_organizer: false, has_wish: true)
         let full = SantaMission(loop: 1, opened: false, giftee: SantaGiftee(name: "Riya", wish: "a plant I can’t kill, and good coffee for the mornings",
@@ -30,12 +30,21 @@ MainActor.assumeIsolated {
             wishlist_url: nil, linkedin: nil, x: nil, instagram: nil))
         let dir = URL(fileURLWithPath: args[i + 1])
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        for (name, m) in [("mission-full", full), ("mission-empty", empty)] {
-            let v = MissionCardView(circle: c, mission: m, total: 2)
+        func png(_ v: NSView, _ name: String) {
             let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)!
             v.cacheDisplay(in: v.bounds, to: rep)
             try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
         }
+        for (name, m) in [("mission-full", full), ("mission-empty", empty)] { png(MissionCardView(circle: c, mission: m, total: 2), name) }
+        // the reveal: one name; two names and a mystery; all a mystery by your own choice
+        var r = c; r.revealed_at = "2026-12-18T12:30:00Z"
+        let shown = SantaCircleMissions(circle: r, missions: [full], santas: [SantaReveal(loop: 1, name: "Olivia")], chose_mystery: false)
+        let mixed = SantaCircleMissions(circle: r, missions: [full], santas: [SantaReveal(loop: 1, name: "Olivia"), SantaReveal(loop: 2, name: "Arjun"),
+                                                                             SantaReveal(loop: 3, hidden: true)], chose_mystery: false)
+        let quiet = SantaCircleMissions(circle: r, missions: [full], santas: [SantaReveal(loop: 1, hidden: true)], chose_mystery: true)
+        for (name, cm) in [("reveal-one", shown), ("reveal-mixed", mixed), ("reveal-mystery", quiet)] { png(RevealCardView(reveal: cm), name) }
+        let gift = Pix.upscale(GiftArt.full(GiftArt.revealLook), 8)
+        try? NSBitmapImageRep(cgImage: gift).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("reveal-gift.png"))
         exit(0)
     }
     if let i = args.firstIndex(of: "--sprites"), i + 1 < args.count {

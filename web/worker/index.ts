@@ -1,7 +1,7 @@
 import { verifyUser } from './auth'
 import {
   createCircle, deleteCircle, drawNow, joinCircle, leaveCircle, myCircle, myMissions, newInvite, openMission, previewInvite,
-  removeMember, updateCircle,
+  removeMember, revealNow, updateCircle,
 } from './circles'
 import { rpc } from './db'
 import { connectFinish, connectStart, deviceDisconnect, deviceOpen, deviceSync, myDevices, revokeDevice } from './devices'
@@ -23,6 +23,7 @@ const routes: [method: string, path: string, handler: Handler][] = [
   ['POST', '/api/circles/:id/remove', removeMember],
   ['DELETE', '/api/circles/:id', deleteCircle],
   ['POST', '/api/circles/:id/draw', drawNow],
+  ['POST', '/api/circles/:id/reveal', revealNow],
   ['GET', '/api/invite/:code', previewInvite],
   ['POST', '/api/invite/:code/join', joinCircle],
   ['GET', '/api/missions', myMissions],
@@ -80,17 +81,20 @@ export default {
   },
 
   /**
-   * Every 5 minutes (wrangler.toml): draw the circles whose draw time has come. The draw itself runs in the
-   * database, so this costs the Worker almost nothing. It also keeps the free database from falling asleep.
+   * Every 5 minutes (wrangler.toml): draw the circles whose draw time has come, and reveal the ones whose exchange
+   * has. Both run in the database, so this costs the Worker almost nothing. It also keeps the free database awake.
    */
   async scheduled(_event, env, ctx) {
     const cfg = config(env)
     if (!cfg) return
-    ctx.waitUntil(
+    ctx.waitUntil(Promise.all([
       rpc<{ drawn: number; waiting: number }>(cfg, 'api_draw_due')
         .then((r) => { if (r.drawn || r.waiting) console.log('draw day', r) })
         .catch((e) => console.error('draw day failed', e)),
-    )
+      rpc<{ revealed: number }>(cfg, 'api_reveal_due')
+        .then((r) => { if (r.revealed) console.log('reveal day', r) })
+        .catch((e) => console.error('reveal day failed', e)),
+    ]))
   },
 } satisfies ExportedHandler<Env>
 

@@ -19,6 +19,8 @@ struct MissionRef: Codable, Equatable {
     var circle: String
     var loop: Int
     var key: String
+    /// The gold gift of exchange day: who your Secret Santa was (loop 0, key "reveal|…").
+    var isReveal: Bool { key.hasPrefix("reveal|") }
 }
 
 /// Tiny persistence layer on top of UserDefaults.

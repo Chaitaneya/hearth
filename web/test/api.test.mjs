@@ -432,6 +432,80 @@ try {
     eq((await dev('POST', '/api/device/disconnect', t2)).status, 200, 'disconnect')
     await expectErr(await dev('GET', '/api/device/sync', t2), 401, 'device_unknown')
   })
+  // ───────── the reveal ─────────
+  const entryOf = async (tok, id) => (await (await get('/api/missions', tok)).json()).find((x) => x.circle.id === id)
+  const three = [['Olivia', orgTok], ['Riya', riyaTok], ['Dani', daniTok]]
+  await check('only the organizer reveals early; not before the draw', async () => {
+    await expectErr(await post(`/api/circles/${lit.id}/reveal`, riyaTok), 403, 'not_organizer')
+    const open = await (await post('/api/circles', orgTok, { ...circle, name: 'Not yet', gifts: 1 })).json()
+    await expectErr(await post(`/api/circles/${open.id}/reveal`, orgTok), 400, 'not_drawn')
+    await expectErr(await post('/api/circles/not-a-circle/reveal', orgTok), 404, 'not_found')
+  })
+  await check('before the reveal nobody sees their Santa', async () => {
+    for (const [, tok] of three) if ('santas' in await entryOf(tok, lit.id)) throw new Error('santas before the reveal')
+  })
+  await check('Reveal now: everyone sees exactly their own Santa', async () => {
+    const r = await post(`/api/circles/${lit.id}/reveal`, orgTok); eq(r.status, 200, 'status')
+    const c = await r.json(); eq(c.status, 'revealed', 'status'); if (!c.revealed_at) throw new Error('no revealed_at')
+    const giftOf = {}, santaOf = {}
+    for (const [name, tok] of three) {
+      const e = await entryOf(tok, lit.id)
+      giftOf[name] = e.missions[0].giftee.name
+      eq(e.santas.length, 1, `${name}'s santas`)
+      santaOf[name] = e.santas[0].name
+      eq(e.chose_mystery, false, 'chose_mystery')
+    }
+    for (const [name] of three) eq(giftOf[santaOf[name]], name, `${name}'s Santa really gifts ${name}`)
+  })
+  await check('revealing twice says so', async () =>
+    expectErr(await post(`/api/circles/${lit.id}/reveal`, orgTok), 400, 'already_revealed'))
+  await check('after the reveal nobody leaves or is removed', async () => {
+    await expectErr(await post(`/api/circles/${lit.id}/leave`, riyaTok), 400, 'exchange_over')
+    await expectErr(await post(`/api/circles/${lit.id}/remove`, orgTok, { member: '00000000-0000-0000-0000-00000000000d' }), 400, 'exchange_over')
+  })
+  await check('only if both say yes: names show only for pairs who both agreed', async () => {
+    const c = await (await post('/api/circles', orgTok, { ...circle, name: 'Both yes', gifts: 1, reveal: 'both_agree' })).json()
+    for (const [name, tok, ok] of [['Olivia', orgTok, true], ['Riya', riyaTok, true], ['Dani', daniTok, false]]) {
+      eq((await post(`/api/invite/${c.invite_code}/join`, tok, { display_name: name, reveal_ok: ok })).status, 200, 'join')
+    }
+    eq((await post(`/api/circles/${c.id}/draw`, orgTok)).status, 200, 'draw')
+    eq((await post(`/api/circles/${c.id}/reveal`, orgTok)).status, 200, 'reveal')
+    const seen = []
+    for (const [name, tok] of three) {
+      const e = await entryOf(tok, c.id)
+      if (e.santas[0].name) seen.push(name)
+      else eq(e.santas[0].hidden, true, 'hidden')
+      eq(e.chose_mystery, name === 'Dani', `${name} chose_mystery`)
+      if (JSON.stringify(e).includes('reveal_ok')) throw new Error('answers leaked')
+    }
+    // in a ring of 3, Dani is next to both others: only the Olivia–Riya link is a yes–yes
+    eq(seen.length, 1, 'one name shown')
+    if (seen.includes('Dani')) throw new Error('Dani said no but sees a name')
+  })
+  await check('exchange day: the 5-minute timer reveals circles whose exchange has come', async () => {
+    // Riya starts this one (Olivia has used up her 6 new circles an hour)
+    const c = await (await post('/api/circles', riyaTok, { ...circle, name: 'Exchange day', gifts: 1 })).json()
+    for (const [name, tok] of [['Olivia', orgTok], ['Dani', daniTok]]) {
+      eq((await post(`/api/invite/${c.invite_code}/join`, tok, { display_name: name })).status, 200, 'join')
+    }
+    eq((await post(`/api/circles/${c.id}/draw`, riyaTok)).status, 200, 'draw')
+    await psql([], `set session_replication_role = replica; update hearth.circles set draw_at = now() - interval '3 days', exchange_at = now() - interval '1 minute' where id = '${c.id}';`)
+    eq((await fetch(`${API}/cdn-cgi/handler/scheduled?cron=*/5+*+*+*+*`)).status, 200, 'timer ran')
+    for (let i = 0; i < 20; i++) {
+      const e = await entryOf(orgTok, c.id)
+      if (e.circle.status === 'revealed') { eq(e.santas.length, 1, 'santas'); return }
+      await new Promise((ok) => setTimeout(ok, 250))
+    }
+    throw new Error('not revealed by the timer')
+  })
+  await check('the Mac gets the reveal with its sync', async () => {
+    const c = await (await post('/api/connect/start', orgTok)).json()
+    const t3 = (await (await dev('POST', '/api/connect/finish', null, { code: c.code })).json()).token
+    const s = await (await dev('GET', '/api/device/sync', t3)).json()
+    const e = s.missions.find((x) => x.circle.id === lit.id)
+    eq([e.circle.status, e.santas.length, typeof e.santas[0].name], ['revealed', 1, 'string'], 'reveal on the Mac')
+    eq((await dev('POST', '/api/device/disconnect', t3)).status, 200, 'disconnect')
+  })
 } finally {
   worker.kill('SIGTERM')
   fake.close()

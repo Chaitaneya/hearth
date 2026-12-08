@@ -182,7 +182,13 @@ export async function drawNow(req: Request, cfg: Config, id: string) {
   return json(await rpc(cfg, 'api_draw_now', { p_uid: user.id, p_circle: circleId(id), p_redraw: b.redraw === true }))
 }
 
-/** Your giftee(s) in every circle that has drawn names. Only ever your own. */
+/** Organizer only: reveal the Santas now (gifts swapped before the planned time). */
+export async function revealNow(req: Request, cfg: Config, id: string) {
+  const user = await verifyUser(req, cfg)
+  return json(await rpc(cfg, 'api_reveal_now', { p_uid: user.id, p_circle: circleId(id) }))
+}
+
+/** Your giftee(s) in every circle that has drawn names, and once revealed, who your own Santa was. Only ever yours. */
 export async function myMissions(req: Request, cfg: Config) {
   const user = await verifyUser(req, cfg)
   return json(await rpc(cfg, 'api_my_missions', { p_uid: user.id }))

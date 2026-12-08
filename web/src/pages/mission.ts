@@ -6,6 +6,7 @@ import { h } from '../lib/ui'
 
 // /mission: who you're Secret Santa for, for people without a Mac (and anyone who'd rather look here).
 // Read-only. Each mission starts as a wrapped gift; opening it tells the organizer's count (never who has whom).
+// On exchange day a gold gift appears too: who your own Secret Santa was (never anyone else's).
 
 interface Giftee {
   name: string
@@ -19,7 +20,9 @@ interface Giftee {
   instagram: string | null
 }
 interface Mission { loop: number; opened: boolean; giftee: Giftee }
-interface Drawn { circle: CircleCard; missions: Mission[] }
+/** Once revealed: your Santa in each loop, by name, or hidden (both_agree and not both said yes). */
+interface Santa { loop: number; name?: string; hidden?: true }
+interface Drawn { circle: CircleCard; missions: Mission[]; santas?: Santa[]; chose_mystery: boolean }
 
 const IDEAS = 'No wish yet. Safe bets within the budget: something cozy, a good snack box, a plant, or a nice notebook.'
 
@@ -71,6 +74,79 @@ function wrapped(c: CircleCard, m: Mission, of: number) {
   return box
 }
 
+// ───────── the reveal ─────────
+
+/** "Arjun", "Arjun & Riya", "Arjun, Riya & Dani" */
+const together = (names: string[]) => names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`
+const named = (d: Drawn) => (d.santas ?? []).flatMap((s) => (s.name ? [s.name] : []))
+/** This browser has opened this reveal (with these names) before. */
+const seenKey = (d: Drawn) => `hearth.reveal.${d.circle.id}`
+const seen = (d: Drawn) => { try { return localStorage.getItem(seenKey(d)) === named(d).join('|') } catch { return false } }
+
+function revealCard(d: Drawn) {
+  const santas = d.santas ?? []
+  const names = named(d)
+  const hidden = santas.length - names.length
+  const plural = santas.length > 1
+  return h('div', { class: 'mission mission--page mission--reveal' },
+    h('span', { class: 'mission__tag' }, 'The reveal'),
+    h('p', { class: 'mission__lead' }, names.length ? (names.length > 1 ? 'Your Secret Santas were…' : 'Your Secret Santa was…') : plural ? 'Your Secret Santas' : 'Your Secret Santa'),
+    names.length
+      ? h('p', { class: 'mission__name' }, `${together(names)}!`)
+      : h('p', { class: 'mission__name mission__name--quiet' }, plural ? 'stay a mystery ✨' : 'stays a mystery ✨'),
+    names.length && hidden
+      ? h('p', { class: 'mission__wish' }, hidden === 1 ? '…and one more who stays a mystery ✨' : `…and ${hidden} more who stay a mystery ✨`)
+      : null,
+    names.length
+      ? h('p', { class: 'mission__wish' }, names.length > 1 ? 'Go say thank you! 🎁' : `Go say thank you to ${names[0]}! 🎁`)
+      : d.chose_mystery ? h('p', { class: 'mission__wish' }, 'You chose to keep it a mystery in this circle.') : null,
+  )
+}
+
+/** A few pixel sparks falling around the card as it opens. */
+function confetti(into: HTMLElement) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const colors = ['var(--gold)', 'var(--hat)', 'var(--pine)', '#7ec8ff', '#fff']
+  const box = h('div', { class: 'confetti', 'aria-hidden': 'true' })
+  for (let i = 0; i < 28; i++) {
+    const bit = h('i', {})
+    bit.style.cssText = `--x:${Math.round(Math.random() * 100)}%;--dx:${Math.round(Math.random() * 120 - 60)}px;` +
+      `--fall:${Math.round(140 + Math.random() * 160)}px;--d:${(Math.random() * 0.35).toFixed(2)}s;--c:${colors[i % colors.length]}`
+    box.append(bit)
+  }
+  into.append(box)
+  setTimeout(() => box.remove(), 2400)
+}
+
+/** The gold gift: who your Secret Santa was. Opening it is only remembered in this browser. */
+function revealGift(d: Drawn) {
+  const card = revealCard(d)
+  if (!named(d).length || seen(d)) return card
+  const box = h('div', { class: 'wrapped' })
+  const open = h('button', { class: 'gift-btn gift-btn--gold', type: 'button' },
+    h('span', { class: 'gift-btn__box', 'aria-hidden': 'true' }),
+    h('span', {}, (d.santas ?? []).length > 1 ? 'Open the reveal: who were your Santas?' : 'Open the reveal: who was your Santa?'))
+  open.addEventListener('click', () => {
+    try { localStorage.setItem(seenKey(d), named(d).join('|')) } catch { /* private mode: it just stays wrapped next time */ }
+    card.classList.add('mission--pop')
+    box.replaceWith(card)
+    confetti(card)
+    if (!drawn.some((x) => named(x).length && !seen(x))) catSays('Merry Christmas! 🎄', 'Only you see who your own Santa was. Nobody ever sees the whole list.')
+  })
+  box.append(open)
+  return box
+}
+
+/** Before the reveal: what will happen on exchange day. */
+function revealNote(d: Drawn) {
+  const day = when(d.circle.exchange_at, d.circle.timezone, false)
+  return h('p', { class: 'note' }, d.circle.reveal === 'everyone'
+    ? `On exchange day (${day}) you’ll find out who your Secret Santa was.`
+    : d.chose_mystery
+      ? 'You chose to keep your Santa a mystery in this circle. Changed your mind? Open your invite link again and tick the reveal box.'
+      : `On exchange day (${day}), if you and your Santa both said yes, you’ll find out who they were.`)
+}
+
 const { me } = await signedIn()
 let drawn: Drawn[] = []
 try {
@@ -84,16 +160,23 @@ if (!me.circles.length) {
   catSays('You’re not in a circle yet.', 'Open the invite link someone sent you to join one.')
 } else if (!drawn.length) {
   catSays(`Hi ${me.name}!`, 'Names haven’t been drawn yet. On draw day, a wrapped gift appears here for each circle.')
+} else if (drawn.some((d) => named(d).length && !seen(d))) {
+  catSays('Exchange day! 🎉', 'Open the gold gift to see who your Secret Santa was.')
 } else {
   catSays(drawn.some((d) => d.missions.some((m) => !m.opened)) ? 'The sleigh came by.' : 'Your missions.',
     'Only you can see these. Not even the organizer knows who has whom.')
 }
 
 next(
-  ...drawn.flatMap((d) => [
-    h('h2', { class: 'sub' }, d.circle.name),
-    ...d.missions.map((m) => (m.opened ? card(d.circle, m, d.missions.length) : wrapped(d.circle, m, d.missions.length))),
-    h('div', { class: 'row' }, calendarLink(d.circle)),
-  ]),
+  ...drawn.flatMap((d) => {
+    const revealed = d.circle.status === 'revealed'
+    return [
+      h('h2', { class: 'sub' }, d.circle.name),
+      revealed && d.santas?.length ? revealGift(d) : null,
+      ...d.missions.map((m) => (m.opened ? card(d.circle, m, d.missions.length) : wrapped(d.circle, m, d.missions.length))),
+      revealed ? null : revealNote(d),
+      revealed ? null : h('div', { class: 'row' }, calendarLink(d.circle)),
+    ]
+  }),
   ...waiting.map((c) => h('p', { class: 'note' }, `${c.name}: names get drawn on ${when(c.draw_at, c.timezone)}.`)),
 )

@@ -50,13 +50,16 @@ function render() {
   const { circle: c, invite_code: code, people = [] } = view
   const open = c.status === 'open'
   const waiting = people.filter((p) => !p.has_wish).length
+  const revealed = c.status === 'revealed'
   catSays(c.name, open
     ? `${people.length === 1 ? 'Just you so far' : `${people.length} people`}. Santa’s sleigh draws names on ${when(c.draw_at, c.timezone)}.`
-    : 'Names have been drawn. Settings are locked now, and nobody (not even you) can see who has whom.')
+    : revealed
+      ? 'The Santas are revealed! 🎉 Each person sees who their own Santa was. Still nobody (not even you) sees the whole list.'
+      : 'Names have been drawn. Settings are locked now, and nobody (not even you) can see who has whom.')
 
   const meRow = people.find((p) => p.is_me)
   const sections: (Node | null)[] = [
-    meRow && !meRow.has_wish
+    meRow && !meRow.has_wish && !revealed
       ? h('p', { class: 'say say--ok' }, 'You haven’t written your own wish yet. ', h('a', { href: `/join/${code}` }, 'Write it now'))
       : null,
   ]
@@ -102,8 +105,31 @@ function render() {
     sections.push(
       h('h2', { class: 'sub' }, 'Names are drawn'),
       h('p', { class: 'note' }, `${view.opened ?? 0} of ${people.length} ${people.length === 1 ? 'person has' : 'people have'} opened their mission.`),
-      h('div', { class: 'row' }, h('a', { class: 'btn btn--paper', href: '/mission' }, 'See my mission'), again),
+      revealed ? null : h('div', { class: 'row' }, h('a', { class: 'btn btn--paper', href: '/mission' }, 'See my mission'), again),
       again ? h('p', { class: 'hint' }, 'You can draw again until someone opens their mission.') : null,
+    )
+  }
+
+  // the reveal
+  const who = c.reveal === 'everyone' ? 'everyone finds out who their Santa was' : 'people find out who their Santa was, if both said yes'
+  if (c.status === 'drawn') {
+    const now = h('button', { class: 'btn btn--paper', type: 'button' }, 'Reveal now')
+    now.addEventListener('click', () => confirmInline(now, 'Reveal everyone’s Santa now? This can’t be undone.', 'Yes, reveal', async () => {
+      await call(`/circles/${c.id}/reveal`, { body: {} })
+      toast(c.reveal === 'everyone' ? 'Revealed! 🎉 Everyone can see who their Santa was.' : 'Revealed! 🎉 Pairs who both said yes can see who their Santa was.', 3600)
+      await reload()
+    }))
+    sections.push(
+      h('h2', { class: 'sub' }, 'The reveal'),
+      h('p', { class: 'note' }, `At the exchange (${when(c.exchange_at, c.timezone)}) ${who}. Swapped gifts early? Reveal now:`),
+      h('div', { class: 'row' }, now),
+    )
+  } else if (revealed) {
+    sections.push(
+      h('h2', { class: 'sub' }, 'Santas revealed 🎉'),
+      h('p', { class: 'note' }, `Revealed ${when(c.revealed_at ?? c.exchange_at, c.timezone)}. ` +
+        (c.reveal === 'everyone' ? 'Everyone can see who their Santa was.' : 'Pairs who both said yes can see who their Santa was.')),
+      h('div', { class: 'row' }, h('a', { class: 'btn btn--paper', href: '/mission' }, 'See who my Santa was')),
     )
   }
 

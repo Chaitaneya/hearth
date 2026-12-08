@@ -14,7 +14,9 @@ say() { printf '\033[38;5;216m🔥 %s\033[0m\n' "$1"; }
 fail() { printf '\033[31m✗ %s\033[0m\n' "$1" >&2; exit 1; }
 
 [ "$(uname -s)" = "Darwin" ] || fail "Hearth is a Mac app."
-[ "$(uname -m)" = "arm64" ] || fail "Hearth currently needs an Apple silicon Mac (M1 or newer)."
+# (a Terminal running under Rosetta says x86_64 even on Apple silicon, so ask the hardware)
+[ "$(uname -m)" = "arm64" ] || [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = "1" ] \
+  || fail "Hearth currently needs an Apple silicon Mac (M1 or newer)."
 major="$(sw_vers -productVersion | cut -d. -f1)"
 [ "$major" -ge 14 ] || fail "Hearth needs macOS 14 (Sonoma) or newer."
 
@@ -25,12 +27,15 @@ tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
 say "Fetching Hearth…"
-curl -fsSL "$URL" -o "$tmp/Hearth.zip" || fail "Couldn't download Hearth from $URL"
+/usr/bin/curl -fsSL "$URL" -o "$tmp/Hearth.zip" \
+  || fail "Couldn't download Hearth from $URL. Check your internet connection and try again in a minute."
 ditto -x -k "$tmp/Hearth.zip" "$tmp" || fail "The download looks damaged. Try again?"
 [ -d "$tmp/Hearth.app" ] || fail "The download didn't contain Hearth.app."
 
 pkill -x Hearth 2>/dev/null || true
-rm -rf "$DEST/Hearth.app"
+if ! rm -rf "$DEST/Hearth.app" 2>/dev/null; then     # an old copy someone else installed: use your own Applications
+  DEST="$HOME/Applications"; mkdir -p "$DEST"; rm -rf "$DEST/Hearth.app"
+fi
 ditto "$tmp/Hearth.app" "$DEST/Hearth.app"
 say "Installed to $DEST/Hearth.app"
 

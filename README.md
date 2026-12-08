@@ -201,8 +201,10 @@ swift build -c release
 - [x] **Website**: a pixel 3D world you scroll through, with Google sign-in (`web/`).
 - [x] **Backend** (Supabase + a Cloudflare Worker): locked-down tables, sign-in checks, tests.
 - [x] **Snow, snowmen, decorations, cat coats and moods, Small / Medium size.**
-- [ ] **Circles**: start one or join with a code (friends, teams, companies). Notes travel between
-      circle members each night, with a big **reveal on Dec 24**.
+- [x] **Secret Santa circles**: start one or join with a link (friends, teams, companies). The sleigh
+      draws names, missions arrive on your Mac (Connect my Mac) or on the website, and on exchange day
+      a gold gift shows who your own Santa was.
+- [ ] **Notes**: anonymous notes from your Santa, delivered overnight.
 - [ ] **The Big Fire**: anyone without a circle joins one public circle and swaps wishes with
       strangers around the world.
 

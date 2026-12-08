@@ -210,9 +210,12 @@ function form(c: CircleCard, me: Answers | null, myName: string, organizer: bool
 function shown(c: CircleCard, me: Answers, organizer: boolean, justJoined = false) {
   const drawn = c.status !== 'open'
   document.querySelector('.invite')?.replaceWith(inviteCard(c, organizer))
-  catSays(justJoined ? 'You’re in!' : 'You’re all set.', drawn
-    ? `Names have been drawn. Open your mission to see who you’re gifting.${me.wish ? '' : ' And write your wish: your Santa sees it the moment you save it.'}`
-    : `On ${when(c.draw_at, c.timezone)}, Santa’s sleigh tells you who you’re gifting. Until then, you can change your answers.`)
+  const revealed = c.status === 'revealed'
+  catSays(revealed ? 'Exchange day has been! 🎁' : justJoined ? 'You’re in!' : 'You’re all set.', revealed
+    ? 'The Santas are revealed. Open your missions to see who your Secret Santa was.'
+    : drawn
+      ? `Names have been drawn. Open your mission to see who you’re gifting.${me.wish ? '' : ' And write your wish: your Santa sees it the moment you save it.'}`
+      : `On ${when(c.draw_at, c.timezone)}, Santa’s sleigh tells you who you’re gifting. Until then, you can change your answers.`)
 
   const copy = async () => {
     try {
@@ -249,7 +252,7 @@ function shown(c: CircleCard, me: Answers, organizer: boolean, justJoined = fals
         ...me.likes.map((l) => h('span', { class: 'tag tag--yes' }, `✓ ${l}`)),
         ...me.dislikes.map((l) => h('span', { class: 'tag tag--no' }, `✗ ${l}`))) : null),
     h('div', { class: 'row' },
-      drawn ? h('a', { class: 'btn', href: '/mission' }, 'Open my mission') : null,
+      drawn ? h('a', { class: 'btn', href: '/mission' }, revealed ? 'See who my Santa was' : 'Open my mission') : null,
       c.status === 'open' || c.status === 'drawn'
         ? h('button', { class: 'btn btn--paper', type: 'button', onclick: () => form(c, me, me.display_name, organizer) }, me.wish ? 'Edit my answers' : 'Write my wish')
         : null,
@@ -259,7 +262,7 @@ function shown(c: CircleCard, me: Answers, organizer: boolean, justJoined = fals
     h('p', {}, 'Hearth is a tiny fireplace for your Mac. On draw day, Santa’s sleigh flies across your screen with your mission. Paste this in Terminal:'),
     h('div', { class: 'code-block' }, h('code', {}, INSTALL_COMMAND), h('button', { type: 'button', onclick: copy }, 'Copy')),
     h('p', { class: 'hint' }, 'No Mac? Your mission will be on this website too.'),
-    organizer ? null : h('div', { class: 'row' }, leave),
+    organizer || revealed ? null : h('div', { class: 'row' }, leave),
   )
   toTop()
 }

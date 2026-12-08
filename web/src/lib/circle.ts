@@ -11,6 +11,7 @@ export interface CircleCard {
   exchange_at: string
   draw_at: string
   drawn_at?: string | null
+  revealed_at?: string | null
   timezone: string
   budget_amount: number | null
   budget_currency: string | null

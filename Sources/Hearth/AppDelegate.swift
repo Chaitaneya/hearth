@@ -40,7 +40,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         cat.onRampage = { [unowned self] in self.catRampage() }
         tree.onOpen = { [unowned self] gift, frame in
-            if let m = gift.mission { self.openMission(circle: m.circle, loop: m.loop, near: frame); return }
+            if let m = gift.mission {
+                if m.isReveal { self.openReveal(circle: m.circle, near: frame) } else { self.openMission(circle: m.circle, loop: m.loop, near: frame) }
+                return
+            }
             self.store.recordOpen()
             QuoteCard.show(note: Quotes.note(for: gift), gift: gift, near: frame, level: self.level(+2))
         }
@@ -190,7 +193,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func setupSecretSanta() {
         let santa = SecretSanta.shared
-        santa.onNewMissions = { [unowned self] list in self.deliverMissions(list) }
+        santa.onNewGifts = { [unowned self] missions, reveals in self.deliverGifts(missions: missions, reveals: reveals) }
         santa.onDisconnected = { [unowned self] in
             Toast.show("This Mac was disconnected from Secret Santa.", icon: nil, near: self.cat.panel.frame, level: self.level(+2))
         }
@@ -219,35 +222,57 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
 
-    /// The sleigh brings new missions: a special flyover, one red-and-gold gift per mission.
-    private func deliverMissions(_ list: [(SantaCircle, SantaMission)]) {
+    /// The sleigh brings Secret Santa gifts in one special flyover: a red gift per mission (draw day) and a gold one
+    /// per revealed circle (exchange day: who your Santa was).
+    private func deliverGifts(missions: [(SantaCircle, SantaMission)], reveals: [SantaCircleMissions]) {
         guard !store.hidden, !paused else { return }              // they'll come at the next sync
         var used = Set(store.gifts.map(\.slot))
         var gifts: [Gift] = []
-        for (c, m) in list {
+        var wanted: [(key: String, ref: MissionRef, noRoom: String)] = missions.map { c, m in
             let key = SecretSanta.key(c, m)
-            guard !store.gifts.contains(where: { $0.mission?.key == key }) else { continue }
+            return (key, MissionRef(circle: c.id, loop: m.loop, key: key),
+                    "Your Secret Santa mission is here! Open it from the menu: Secret Santa → \(m.giftee.name).")
+        }
+        wanted += reveals.map { cm in
+            let key = SecretSanta.revealKey(cm)
+            return (key, MissionRef(circle: cm.circle.id, loop: 0, key: key),
+                    "Exchange day! See who your Secret Santa was in the menu: Secret Santa → \(cm.circle.name).")
+        }
+        for w in wanted {
+            guard !store.gifts.contains(where: { $0.mission?.key == w.key }) else { continue }
             guard let slot = [4, 5, 3, 6, 2, 0, 1].first(where: { !used.contains($0) }) else {
                 // no room under the tree: it's still in the menu
-                store.deliveredMissions.append(key)
-                Toast.show("Your Secret Santa mission is here! Open it from the menu: Secret Santa → \(m.giftee.name).",
-                           icon: nil, near: tree.panel.frame, level: level(+2))
+                store.deliveredMissions.append(w.key)
+                Toast.show(w.noRoom, icon: nil, near: tree.panel.frame, level: level(+2))
                 continue
             }
             used.insert(slot)
             gifts.append(Gift(seed: UInt64.random(in: 1...UInt64.max), rarity: .legendary, arrived: Date(), slot: slot,
-                              sleptSeconds: 0, sender: nil, mission: MissionRef(circle: c.id, loop: m.loop, key: key)))
+                              sleptSeconds: 0, sender: nil, mission: w.ref))
         }
         guard !gifts.isEmpty else { return }
+        let anyMission = gifts.contains { $0.mission?.isReveal == false }, anyReveal = gifts.contains { $0.mission?.isReveal == true }
         SantaFlyover.fly(over: tree.panel, drops: gifts.count) { [weak self] k in
             guard let self, k < gifts.count else { return }
             self.store.addGift(gifts[k])
             self.tree.addGift(gifts[k], animated: true)
             if let key = gifts[k].mission?.key { self.store.deliveredMissions.append(key) }
             if k == 0 {
-                Toast.show("The sleigh brought your Secret Santa mission! 🎅 Open the red gift.", icon: nil, near: self.tree.panel.frame, level: self.level(+2))
+                let say = anyMission && anyReveal ? "The sleigh brought Secret Santa gifts! 🎅 Red: your mission. Gold: who your Santa was."
+                        : anyReveal ? "Exchange day! 🎁 Open the gold gift to see who your Secret Santa was."
+                        : "The sleigh brought your Secret Santa mission! 🎅 Open the red gift."
+                Toast.show(say, icon: nil, near: self.tree.panel.frame, level: self.level(+2))
             }
         }
+    }
+
+    private func openReveal(circle: String, near frame: CGRect) {
+        guard let cm = SecretSanta.shared.last?.reveal(circle: circle) else {
+            alert("This reveal changed", "Your circle changed since this gift arrived. Hearth will check again at the next sync.")
+            SecretSanta.shared.sync(force: true)
+            return
+        }
+        MissionCard.showReveal(cm, near: frame, level: level(+2))
     }
 
     private func openMission(circle: String, loop: Int, near frame: CGRect) {
@@ -280,8 +305,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 sm.addItem(.separator())
                 for c in s.circles {
                     let missions = s.missions.first { $0.circle.id == c.id }?.missions ?? []
+                    if let r = s.reveal(circle: c.id), !(r.santas ?? []).isEmpty {
+                        let names = r.santaNames
+                        let said = names.isEmpty ? "your Santa stays a mystery ✨"
+                                 : names.count > 1 ? "your Santas were \(SecretSanta.together(names)) 🎉" : "your Santa was \(names[0]) 🎉"
+                        let i = NSMenuItem(title: "\(c.name) · \(said)", action: #selector(openRevealFromMenu(_:)), keyEquivalent: "")
+                        i.target = self
+                        i.representedObject = c.id
+                        sm.addItem(i)
+                    }
                     if missions.isEmpty {
-                        let when = c.status == "open" ? "names drawn \(SantaFormat.day(c.draw_at, zone: c.timezone))" : "waiting for the sleigh"
+                        let when = c.status == "open" ? "names drawn \(SantaFormat.day(c.draw_at, zone: c.timezone))"
+                                 : c.status == "revealed" ? "the exchange is over" : "waiting for the sleigh"
                         let i = NSMenuItem(title: "\(c.name) · \(when)", action: nil, keyEquivalent: "")
                         i.isEnabled = false
                         sm.addItem(i)
@@ -311,6 +346,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func openConnectPage() { NSWorkspace.shared.open(SecretSanta.base.appendingPathComponent("connect")) }
     @objc private func openMissionPage() { NSWorkspace.shared.open(SecretSanta.base.appendingPathComponent("mission")) }
     @objc private func syncNow() { SecretSanta.shared.sync(force: true) }
+    @objc private func openRevealFromMenu(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? String else { return }
+        openReveal(circle: id, near: tree.panel.frame)
+    }
     @objc private func openMissionFromMenu(_ item: NSMenuItem) {
         guard let v = item.representedObject as? [String], v.count == 2, let loop = Int(v[1]) else { return }
         openMission(circle: v[0], loop: loop, near: tree.panel.frame)
