@@ -33,6 +33,8 @@ ditto -x -k "$tmp/Hearth.zip" "$tmp" || fail "The download looks damaged. Try ag
 [ -d "$tmp/Hearth.app" ] || fail "The download didn't contain Hearth.app."
 
 pkill -x Hearth 2>/dev/null || true
+# wait for the old Hearth to finish quitting, or opening the new one may just wake the one that's closing
+for _ in $(seq 1 25); do pgrep -x Hearth >/dev/null 2>&1 || break; sleep 0.2; done
 if ! rm -rf "$DEST/Hearth.app" 2>/dev/null; then     # an old copy someone else installed: use your own Applications
   DEST="$HOME/Applications"; mkdir -p "$DEST"; rm -rf "$DEST/Hearth.app"
 fi
@@ -41,6 +43,9 @@ say "Installed to $DEST/Hearth.app"
 
 if [ -z "${HEARTH_NO_OPEN:-}" ]; then
   open "$DEST/Hearth.app"
+  # make sure it's really running (once more if the first open landed on the old one)
+  for _ in $(seq 1 15); do pgrep -x Hearth >/dev/null 2>&1 && break; sleep 0.2; done
+  pgrep -x Hearth >/dev/null 2>&1 || { sleep 1; open "$DEST/Hearth.app"; }
   say "Lighting the fire… look for the fireplace icon in your menu bar."
 fi
 say "To remove it later: quit Hearth from the menu bar, then delete $DEST/Hearth.app"
