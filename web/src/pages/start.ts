@@ -139,7 +139,8 @@ function askDate() {
   const paint = () => {
     read()
     const d = drawIso()
-    drawLine.textContent = d && !draft.customDraw
+    // an exchange too soon puts the usual draw time in the past: say nothing (the error says what's wrong)
+    drawLine.textContent = d && !draft.customDraw && Date.parse(d) > Date.now()
       ? `Santa’s sleigh draws names on ${when(d, draft.zone)}. Everyone joins before then.`
       : ''
     drawLine.hidden = !drawLine.textContent
@@ -201,7 +202,8 @@ function askBudget() {
     const raw = amount.value.trim()
     if (!raw) { draft.amount = null; return null }
     const n = Number(raw)
-    if (!Number.isInteger(n) || n < 0 || n > 10_000_000) return 'Type a whole number for the budget, or pick “No budget”.'
+    if (!Number.isInteger(n) || n < 0) return 'Type a whole number for the budget, or pick “No budget”.'
+    if (n > 10_000_000) return 'That’s a very big budget. Keep it under 10,000,000.'
     draft.amount = n
     return null
   }

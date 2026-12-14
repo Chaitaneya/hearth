@@ -268,7 +268,7 @@ export function mailbox(b: Mailbox): HTMLElement {
   const read = b.notes.filter((n) => seen.has(n.id))
   const open = b.circle.status === 'drawn'
 
-  if (!b.notes.length && !b.muted_loops.length && !open) return box   // after the exchange, nothing to say
+  if (!b.notes.length && !open) return box   // after the exchange with no notes there's nothing to say (not even "off")
   box.append(h('h3', { class: 'mailbox__head' }, 'From your Secret Santa'))
 
   if (fresh.length) {

@@ -78,7 +78,7 @@ function render() {
   const need = Math.max(0, view.min_people - people.length)
   if (open) {
     const light = h('button', { class: 'btn', type: 'button' }, 'Light the fire now')
-    light.addEventListener('click', () => confirmInline(light, 'Draw names now? Nobody can join after.', 'Yes, draw names', async () => {
+    light.addEventListener('click', () => confirmInline(light, 'Draw names now? Anyone who joins later gets slotted in.', 'Yes, draw names', async () => {
       await call(`/circles/${c.id}/draw`, { body: {} })
       toast('Names are drawn! Everyone’s mission is waiting.')
       await reload()
@@ -142,7 +142,9 @@ function render() {
     ? h('button', {
         class: 'btn btn--link', type: 'button',
         onclick: async () => {
-          const text = `🎅 Psst, Secret Santa “${c.name}”: if you haven’t yet, write your wish before ${when(c.draw_at, c.timezone, false)}. ${inviteUrl(code)}`
+          // before the draw the wish should be in by draw day; after it, Santas still see a wish written before the exchange
+          const by = c.status === 'drawn' ? `before the exchange on ${when(c.exchange_at, c.timezone, false)}` : `before ${when(c.draw_at, c.timezone, false)}`
+          const text = `🎅 Psst, Secret Santa “${c.name}”: if you haven’t yet, write your wish ${by}. ${inviteUrl(code)}`
           await navigator.clipboard.writeText(text).then(() => toast('Reminder copied. Paste it in your group chat.'), () => toast('Couldn’t copy.'))
         },
       }, 'Copy a reminder')
@@ -251,6 +253,7 @@ function settingsForm(c: CircleCard) {
     const raw = amount.value.trim()
     const n = raw ? Number(raw) : null
     if (n !== null && (!Number.isInteger(n) || n < 0)) return say('Type a whole number for the budget, or leave it empty.')
+    if (n !== null && n > 10_000_000) return say('That’s a very big budget. Keep it under 10,000,000.')
 
     // Untouched dates go back exactly as they came, so the server keeps them (even close to the draw).
     const sameEx = Date.parse(exIso) === Date.parse(c.exchange_at)
