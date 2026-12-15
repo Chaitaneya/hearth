@@ -230,7 +230,7 @@ function authError(error: { status?: number; code?: string; message?: string }):
   switch (error.code) {
     case 'over_email_send_rate_limit':
     case 'over_request_rate_limit':
-      return 'Too many codes were asked for just now. Wait a minute, then try again.'
+      return 'You asked for a lot of codes. Wait a minute, then try again.'
     case 'captcha_failed':
       return 'The quick robot check didn’t go through. Try again.'
     case 'email_address_invalid':
@@ -241,7 +241,7 @@ function authError(error: { status?: number; code?: string; message?: string }):
     case 'signup_disabled':
       return 'New sign-ups are paused right now. Try again later.'
   }
-  if (error.status === 429) return 'Too many tries just now. Wait a minute, then try again.'
+  if (error.status === 429) return 'Too many tries. Wait a minute, then try again.'
   return 'Couldn’t reach sign-in right now. Try again in a minute.'
 }
 

@@ -53,11 +53,11 @@ export async function api<T>(path: string, init: { method?: string; body?: unkno
 export function sayError(e: unknown): string {
   const code = e instanceof ApiError ? e.code : 'unknown'
   switch (code) {
-    case 'offline': return "Can't reach Hearth. Check your connection and try again."
+    case 'offline': return 'Can’t reach Hearth. Check your connection and try again.'
     case 'signed_out': return 'You were signed out. Sign in again to continue.'
     case 'name_required': return 'Type a name so people know who you are.'
-    case 'too_long': return `That's a little long. Keep it under ${(e as ApiError).extra.max ?? 'the limit'} characters.`
-    case 'not_set_up': return "Hearth's server isn't connected to its database yet."
+    case 'too_long': return `That’s a little long. Keep it under ${(e as ApiError).extra.max ?? 'the limit'} characters.`
+    case 'not_set_up': return 'Hearth’s server isn’t connected to its database yet.'
     case 'db_unavailable': return 'Hearth is having trouble saving right now. Try again in a minute.'
     case 'slow_down': return 'That’s a lot at once. Wait a few minutes, then try again.'
     case 'paused': return 'New circles and joins are paused for a little while. Try again later.'
@@ -107,7 +107,7 @@ export function sayError(e: unknown): string {
     case 'mission_opened': return 'Someone has already opened their mission, so names can’t be drawn again.'
     case 'code_invalid': return 'That code didn’t work. Codes last 10 minutes: get a fresh one and try again.'
     case 'device_unknown': return 'This Mac isn’t connected any more. Connect it again from the website.'
-    case 'draw_failed': return 'The sleigh couldn’t draw names just now. Try again in a minute.'
+    case 'draw_failed': return 'The sleigh couldn’t draw names. Try again in a minute.'
     // notes from your Santa
     case 'note_required': return 'Write a few words first.'
     case 'note_has_link': return 'Notes can’t have links. Hints in words work better anyway.'

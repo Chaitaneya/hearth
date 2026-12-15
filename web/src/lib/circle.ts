@@ -155,7 +155,7 @@ export function money(amount: number | null, currency: string | null): string {
 // ───────── sharing ─────────
 
 export function shareText(c: CircleCard, code: string): string {
-  return `🎅 You're invited to our Secret Santa, “${c.name}”! Join and write your wish before ${when(c.draw_at, c.timezone, false)}: ${inviteUrl(code)}`
+  return `🎅 You’re invited to our Secret Santa, “${c.name}”. Join and write your wish before ${when(c.draw_at, c.timezone, false)}: ${inviteUrl(code)}`
 }
 
 /** Link box with Copy, plus Share (phones) and WhatsApp. */

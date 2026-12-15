@@ -70,7 +70,7 @@ async function start(this: HTMLButtonElement) {
       const now = await call<Mac[]>('/devices').catch(() => [] as Mac[])
       const fresh = now.find((m) => !before.includes(m.id))
       if (fresh) {
-        toast(`Connected! ${fresh.label ?? 'Your Mac'} will get your missions.`, 5000)
+        toast(`Connected. ${fresh.label ?? 'Your Mac'} will get your missions on draw day.`, 5000)
         await render()
         return
       }

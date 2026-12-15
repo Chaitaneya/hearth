@@ -110,7 +110,7 @@ function revealCard(d: Drawn) {
       ? h('p', { class: 'mission__wish' }, hidden === 1 ? '…and one more who stays a mystery ✨' : `…and ${hidden} more who stay a mystery ✨`)
       : null,
     names.length
-      ? h('p', { class: 'mission__wish' }, names.length > 1 ? 'Go say thank you! 🎁' : `Go say thank you to ${names[0]}! 🎁`)
+      ? h('p', { class: 'mission__wish' }, names.length > 1 ? 'Time to thank them. 🎁' : `Time to thank ${names[0]}. 🎁`)
       : d.chose_mystery ? h('p', { class: 'mission__wish' }, 'You chose to keep it a mystery in this circle.') : null,
   )
 }
@@ -173,7 +173,7 @@ if (!me.circles.length) {
 } else if (!drawn.length) {
   catSays(`Hi ${me.name}!`, 'Names haven’t been drawn yet. On draw day, a wrapped gift appears here for each circle.')
 } else if (drawn.some((d) => named(d).length && !seen(d))) {
-  catSays('Exchange day! 🎉', 'Open the gold gift to see who your Secret Santa was.')
+  catSays('It’s exchange day. 🎉', 'Open the gold gift to see who your Secret Santa was.')
 } else if (drawn.some((d) => unseenNotes({ ...d, notes: d.notes ?? [], muted_loops: [] }))) {
   catSays('A note came by sleigh.', 'Your Secret Santa wrote to you. It’s waiting below, still sealed.')
 } else {

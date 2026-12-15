@@ -54,8 +54,8 @@ function render() {
   catSays(c.name, open
     ? `${people.length === 1 ? 'Just you so far' : `${people.length} people`}. Santa’s sleigh draws names on ${when(c.draw_at, c.timezone)}.`
     : revealed
-      ? 'The Santas are revealed! 🎉 Each person sees who their own Santa was. Still nobody (not even you) sees the whole list.'
-      : 'Names have been drawn. Settings are locked now, and nobody (not even you) can see who has whom.')
+      ? 'The Santas are revealed. Each person sees who their own Santa was, and nobody sees the whole list, not even you. 🎉'
+      : 'The sleigh has drawn names. Settings are locked, and nobody can see who has whom, not even you.')
 
   const meRow = people.find((p) => p.is_me)
   const sections: (Node | null)[] = [
@@ -80,7 +80,7 @@ function render() {
     const light = h('button', { class: 'btn', type: 'button' }, 'Light the fire now')
     light.addEventListener('click', () => confirmInline(light, 'Draw names now? Anyone who joins later gets slotted in.', 'Yes, draw names', async () => {
       await call(`/circles/${c.id}/draw`, { body: {} })
-      toast('Names are drawn! Everyone’s mission is waiting.')
+      toast('Names are drawn. Everyone’s mission is waiting.')
       await reload()
     }))
     sections.push(
@@ -120,7 +120,7 @@ function render() {
     const now = h('button', { class: 'btn btn--paper', type: 'button' }, 'Reveal now')
     now.addEventListener('click', () => confirmInline(now, 'Reveal everyone’s Santa now? This can’t be undone.', 'Yes, reveal', async () => {
       await call(`/circles/${c.id}/reveal`, { body: {} })
-      toast(c.reveal === 'everyone' ? 'Revealed! 🎉 Everyone can see who their Santa was.' : 'Revealed! 🎉 Pairs who both said yes can see who their Santa was.', 3600)
+      toast(c.reveal === 'everyone' ? 'Revealed. Everyone can see who their Santa was. 🎉' : 'Revealed. Pairs who both said yes can see who their Santa was. 🎉', 3600)
       await reload()
     }))
     sections.push(

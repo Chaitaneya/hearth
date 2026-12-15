@@ -21,14 +21,14 @@ function wants3d() {
   }
 }
 
-// wishes drifting past in the Big Fire chapter
+// sample notes from a Secret Santa, drifting past in the notes chapter (the lanterns rising from every cabin)
 const wishes = [
-  '“to see real snow for the first time” · Omar, Cairo',
-  '“a quiet morning with good coffee and zero notifications” · Kenji, Osaka',
-  '“to finally finish the novel I started in 2019” · Lena, Berlin',
-  '“that everyone lonely this December finds someone to talk to” · Hana, Seoul',
-  '“to land the design job I’ve been dreaming about” · Maya, Bengaluru',
-  '“to ship my first app before New Year” · Ethan, Dublin',
+  '“Your plants look a little thirsty lately. Hint, hint.” · your Secret Santa',
+  '“Rumour has it you want a new board game. The elves are taking notes.” · your Secret Santa',
+  '“Scarf weather is coming. Stay warm out there.” · your Secret Santa',
+  '“I saw you eyeing the good chocolate in the pantry. Noted.” · your Secret Santa',
+  '“Hope Monday is gentle with you. Coffee is on its way, in spirit.” · your Secret Santa',
+  '“Three more sleeps. No guessing.” · your Secret Santa',
 ]
 const ticker = document.querySelector<HTMLElement>('[data-ticker]')
 let w = 0

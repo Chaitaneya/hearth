@@ -39,7 +39,7 @@ async function start(preview: CircleCard) {
   const mine = me.circles.find((c) => c.id === preview.id)
   const late = !mine && preview.status === 'drawn' && Date.parse(preview.exchange_at) > Date.now()
   if (!mine && preview.status !== 'open' && !late) {
-    catSays('This circle’s gift exchange is over.', 'It can’t take new people now. Ask the organizer about next time!')
+    catSays('This circle’s gift exchange is over.', 'It can’t take new people now. Ask the organizer about next year’s.')
     return
   }
   let view: CircleView | null = null
@@ -59,7 +59,7 @@ async function start(preview: CircleCard) {
 // ───────── the form ─────────
 
 const WISHES = [
-  'A really good book I haven’t read yet',
+  'A good book I haven’t read yet',
   'Something cozy for cold evenings',
   'Good coffee, I run on it',
   'A plant I can’t kill',
@@ -211,10 +211,10 @@ function shown(c: CircleCard, me: Answers, organizer: boolean, justJoined = fals
   const drawn = c.status !== 'open'
   document.querySelector('.invite')?.replaceWith(inviteCard(c, organizer))
   const revealed = c.status === 'revealed'
-  catSays(revealed ? 'Exchange day has been! 🎁' : justJoined ? 'You’re in!' : 'You’re all set.', revealed
-    ? 'The Santas are revealed. Open your missions to see who your Secret Santa was.'
+  catSays(revealed ? 'The Santas are revealed.' : justJoined ? 'You’re in!' : 'You’re all set.', revealed
+    ? 'Open your missions to see who your Secret Santa was. 🎁'
     : drawn
-      ? `Names have been drawn. Open your mission to see who you’re gifting.${me.wish ? '' : ' And write your wish: your Santa sees it the moment you save it.'}`
+      ? `The sleigh has drawn names. Open your mission to see who you’re gifting.${me.wish ? '' : ' And write your wish: your Santa sees it the moment you save it.'}`
       : `On ${when(c.draw_at, c.timezone)}, Santa’s sleigh tells you who you’re gifting. Until then, you can change your answers.`)
 
   const copy = async () => {

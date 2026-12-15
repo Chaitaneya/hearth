@@ -250,7 +250,7 @@ function askReveal() {
 }
 
 function review() {
-  catSays('All good?', 'Check it over. You can change everything until names are drawn.')
+  catSays('All good?', 'Check it over. You can change anything until the sleigh draws names.')
   const x = exchangeIso()!
   const d = drawIso()!
   const row = (label: string, value: string, i: number) => h('div', { class: 'sum__row' },

@@ -51,8 +51,10 @@ body {
   color: var(--on-night);
   font: 400 16px/1.55 var(--ui);
   overflow-x: clip;
+  -webkit-font-smoothing: antialiased;     /* macOS renders text heavier than designed */
+  -moz-osx-font-smoothing: grayscale;
 }
-a { color: var(--gold); text-underline-offset: 3px; }
+a { color: var(--gold); text-underline-offset: 3px; text-decoration-thickness: from-font; text-decoration-skip-ink: auto; }
 a:hover { color: #fff3c4; }
 :focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
 img { max-width: 100%; }
@@ -325,7 +327,7 @@ main {
 }
 .input::placeholder { color: #b9a58e; font-style: italic; }
 .input:focus { outline: none; border-bottom-color: var(--hat); }
-.input--code { font: 400 40px/1 var(--pixel); letter-spacing: 0.35em; text-align: center; }
+.input--code { font: 400 40px/1 var(--pixel); letter-spacing: 0.35em; text-align: center; font-variant-numeric: tabular-nums; }
 .hint { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
 
 .stack { display: flex; flex-direction: column; gap: 4px; margin-top: 16px; }
@@ -433,9 +435,11 @@ main {
   .ch--hero .ch__panel { top: auto; bottom: 64px; }
 }
 
-.kicker {
+/* `.ch__panel > p` styles body text in the story panels; the label must outrank it to keep its own look */
+.kicker, .ch__panel > .kicker {
   margin: 0 0 10px;
-  font: 400 20px/1 var(--pixel); letter-spacing: 0.06em; text-transform: uppercase;
+  font: 400 20px/1.2 var(--pixel); letter-spacing: 0.06em; text-transform: uppercase;
+  text-wrap: balance;      /* a two-line label splits evenly instead of leaving one word behind */
   color: var(--gold);
 }
 .display {
@@ -449,7 +453,7 @@ main {
 h2.display { font-size: clamp(40px, 5.4vw, 72px); }
 /* once you're inside, the words warm up */
 body[data-ch='2'] .display, body[data-ch='3'] .display { color: #ffe3b0; text-shadow: 0 2px 0 rgb(0 0 0 / 0.4), 0 0 26px rgb(255 154 46 / 0.45); }
-.ch__panel > p { margin: 0 0 12px; font-size: 17px; line-height: 1.6; color: var(--frost); max-width: 44ch; text-shadow: 0 1px 2px rgb(0 0 0 / 0.5); }
+.ch__panel > p { margin: 0 0 12px; font-size: 17px; line-height: 1.6; color: var(--frost); max-width: 44ch; text-shadow: 0 1px 2px rgb(0 0 0 / 0.5); text-wrap: pretty; }
 .ch__panel .lede { font-size: 18px; color: #d9e1fb; }
 .ctas { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 22px; }
 .nudge { font: 400 21px/1.2 var(--pixel) !important; color: var(--gold) !important; letter-spacing: 0.03em; }
@@ -761,7 +765,7 @@ body[data-ch='2'] .display, body[data-ch='3'] .display { color: #ffe3b0; text-sh
 .letter__bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
 .letter__bar .btn { margin: var(--b) var(--b) var(--b) auto; }
 .letter__bar .btn--link { flex: none; white-space: nowrap; }
-.letter__left { font: 400 20px/1 var(--pixel); color: var(--muted); }
+.letter__left { font: 400 20px/1 var(--pixel); color: var(--muted); font-variant-numeric: tabular-nums; }
 .letter__left.is-low { color: var(--hat-deep); }
 .letter__status { font: 400 18px/1.2 var(--pixel); color: var(--pine); }
 .letter__hint { margin: -2px var(--b) 0 !important; }
@@ -813,4 +817,4 @@ body[data-ch='2'] .display, body[data-ch='3'] .display { color: #ffe3b0; text-sh
 }
 
 /* ───────── /connect ───────── */
-.connect-code { margin: 6px 0 !important; font: 400 54px/1 var(--pixel) !important; letter-spacing: 0.12em; color: var(--ink) !important; }
+.connect-code { margin: 6px 0 !important; font: 400 54px/1 var(--pixel) !important; letter-spacing: 0.12em; color: var(--ink) !important; font-variant-numeric: tabular-nums; }
