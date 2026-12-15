@@ -26,9 +26,16 @@ function partials(env: Record<string, string>): Plugin {
     })
     .join('')
 
-  const credit = env.VITE_CREDIT_LINKEDIN
-    ? `<a href="${env.VITE_CREDIT_LINKEDIN}" rel="noopener">LinkedIn</a>`
-    : `<span>LinkedIn</span>`
+  // The footer credit: the maker's name links to LinkedIn, then LinkedIn and X. A link only shows once it's set
+  // (VITE_CREDIT_LINKEDIN, VITE_CREDIT_X in web/.env); the placeholder from .env.example doesn't count.
+  const real = (u?: string) => (u && /^https:\/\//.test(u) && !/YOUR-HANDLE/i.test(u) ? u : '')
+  const linkedin = real(env.VITE_CREDIT_LINKEDIN), x = real(env.VITE_CREDIT_X)
+  const link = (href: string, text: string) => `<a href="${href}" rel="me noopener" target="_blank">${text}</a>`
+  const credit = [
+    linkedin ? link(linkedin, 'Chaitanya Pareek') : 'Chaitanya Pareek',
+    ...(linkedin ? [link(linkedin, 'LinkedIn')] : []),
+    ...(x ? [link(x, 'X')] : []),
+  ].join(' · ')
 
   return {
     name: 'hearth-partials',
