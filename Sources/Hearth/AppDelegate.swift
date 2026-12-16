@@ -297,7 +297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             SecretSanta.shared.sync(force: true)
             return
         }
-        MissionCard.showNote(cm, n, near: frame, level: level(+2))
+        MissionCard.showNote(cm.forNotes(under: store.gifts), n, near: frame, level: level(+2))
     }
 
     private func openReveal(circle: String, near frame: CGRect) {
@@ -341,7 +341,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     let missions = s.missions.first { $0.circle.id == c.id }?.missions ?? []
                     if let r = s.reveal(circle: c.id), !(r.santas ?? []).isEmpty {
                         let names = r.santaNames
-                        let said = names.isEmpty ? "your Santa stays a mystery ✨"
+                        // while the gold gift is still wrapped under the tree, the menu doesn't give it away either
+                        let said = r.wrappedReveal(in: store.gifts) != nil ? "open the gold gift 🎁"
+                                 : names.isEmpty ? "your Santa stays a mystery ✨"
                                  : names.count > 1 ? "your Santas were \(SecretSanta.together(names)) 🎉" : "your Santa was \(names[0]) 🎉"
                         let i = NSMenuItem(title: "\(c.name) · \(said)", action: #selector(openRevealFromMenu(_:)), keyEquivalent: "")
                         i.target = self
@@ -436,6 +438,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc private func openRevealFromMenu(_ item: NSMenuItem) {
         guard let id = item.representedObject as? String else { return }
+        // a gold gift still under the tree is unwrapped, as if clicked: confetti, and notes sign with the name from now on
+        if let g = SecretSanta.shared.last?.reveal(circle: id)?.wrappedReveal(in: store.gifts), tree.open(gift: g.id) { return }
         openReveal(circle: id, near: tree.panel.frame)
     }
     @objc private func openMissionFromMenu(_ item: NSMenuItem) {

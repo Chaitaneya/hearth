@@ -168,6 +168,13 @@ final class TreeController {
         poke()
     }
 
+    /// Opens a gift under the tree as if it were clicked. False if it isn't there (yet): still in the sleigh, say.
+    func open(gift id: UUID) -> Bool {
+        guard let n = nodes[id] else { return false }
+        open(n)
+        return true
+    }
+
     /// Tap the tree: it gets jollier with every tap — it shakes harder, snow falls
     /// off the branches, and at full jolly the star bursts and the tree hops.
     private func poke() {

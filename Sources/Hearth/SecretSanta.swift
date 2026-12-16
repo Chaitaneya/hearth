@@ -81,6 +81,17 @@ struct SantaCircleMissions: Codable, Equatable {
         if let name = santas?.first(where: { $0.loop == loop })?.name { return "\(name), your Secret Santa" }
         return circle.gifts > 1 ? "Secret Santa #\(loop)" : "your Secret Santa"
     }
+    /// This circle's gold gift, while it's still wrapped under the tree.
+    func wrappedReveal(in gifts: [Gift]) -> Gift? { gifts.first { $0.mission?.isReveal == true && $0.mission?.circle == circle.id } }
+    /// The circle as a note sees it. While the gold gift is still wrapped, who your Santa was waits inside it: the note
+    /// signs "your Secret Santa" (or "Secret Santa #2") and can't spoil the reveal. Once it's opened, or if it never
+    /// came (no room under the tree, so the reveal went straight to the menu), the note signs with their name.
+    func forNotes(under gifts: [Gift]) -> SantaCircleMissions {
+        guard wrappedReveal(in: gifts) != nil else { return self }
+        var sealed = self
+        sealed.santas = nil
+        return sealed
+    }
 }
 struct SantaSync: Codable, Equatable {
     let name: String?

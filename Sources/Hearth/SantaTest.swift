@@ -221,9 +221,23 @@ enum CardTest {
         let nc = NoteCardView(SantaCircleMissions(circle: multi, missions: [], notes: [note]), note)
         check(nc.frame.height > 150 && nc.frame.height < 600, "a long note card grows to fit (\(Int(nc.frame.height)))")
         check(nc.subviews.contains { ($0 as? NSTextField)?.stringValue.contains("SECRET SANTA #2") == true }, "with 2 Santas, the note says which one")
+        // after the reveal, a note signs with their name, but only once the gold gift under the tree is opened
         let revealed = SantaCircleMissions(circle: multi, missions: [], santas: [SantaReveal(loop: 2, name: "Olivia")], notes: [note])
-        let rc = NoteCardView(revealed, note)
-        check(rc.subviews.contains { ($0 as? NSTextField)?.stringValue.contains("Olivia, your Secret Santa") == true }, "after the reveal, a note is signed with their name")
+        func under(_ circle: String, _ key: String) -> Gift {
+            Gift(seed: 1, rarity: .legendary, arrived: Date(), slot: 4, sleptSeconds: 0, mission: MissionRef(circle: circle, loop: 0, key: key))
+        }
+        let gold = under("y", SecretSanta.revealKey(revealed))
+        func card(_ gifts: [Gift]) -> [String] { NoteCardView(revealed.forNotes(under: gifts), note).subviews.compactMap { ($0 as? NSTextField)?.stringValue } }
+        let wrapped = card([gold])
+        check(wrapped.contains("— Secret Santa #2") && wrapped.contains("FROM SECRET SANTA #2") && !wrapped.contains { $0.contains("Olivia") },
+              "while the gold gift is wrapped, a note doesn't say who wrote it (\(wrapped.filter { $0.hasPrefix("—") }))")
+        check(revealed.wrappedReveal(in: [gold])?.id == gold.id, "…and the menu knows the gold gift is still wrapped")
+        check(card([]).contains("— Olivia, your Secret Santa"), "once it's opened, the note is signed with their name")
+        check(card([under("x", "reveal|x|Sam"), under("y", "note|n")]).contains("— Olivia, your Secret Santa"),
+              "another circle's gold gift, or an envelope, doesn't hide the name")
+        let one = SantaCircleMissions(circle: c, missions: [], santas: [SantaReveal(loop: 1, name: "Bea")])
+        check(one.forNotes(under: [under("x", SecretSanta.revealKey(one))]).signature(loop: 1) == "your Secret Santa"
+              && one.forNotes(under: []).signature(loop: 1) == "Bea, your Secret Santa", "with one Santa: \"your Secret Santa\" until it's opened")
         for (name, s) in [("stranger", Sender(name: "Maya", city: "Bengaluru", wish: "a quiet morning", note: nil, demo: true)),
                           ("no city", Sender(name: "Sam", city: nil, wish: String(repeating: "a long wish ", count: 12), note: "hi", demo: false)),
                           ("circle", Sender(name: "Riya", city: "Mumbai", x: "riya", instagram: "riya.ig", wish: "movie night", note: "guess who", demo: false, circle: "Design Team"))] {
