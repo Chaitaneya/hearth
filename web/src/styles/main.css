@@ -432,7 +432,27 @@ main {
   .ch[data-ch='3'] .mission { margin-top: 8px; }
   .ch { align-items: flex-end; padding: 0 20px; }
   .ch__panel { top: auto; bottom: 28px; margin: 0 0 28px; }
-  .ch--hero .ch__panel { top: auto; bottom: 64px; }
+  /* the hero starts under the header and scrolls like a page: pinned to the bottom, a short screen pushed its
+     top up behind the header */
+  .ch--hero { min-height: 100svh; align-items: flex-start; padding-top: 84px; padding-bottom: 88px; }
+  .ch--hero .ch__panel { position: relative; top: auto; bottom: auto; margin: 0; }
+  .ch--hero .display { font-size: clamp(40px, 12.2vw, 56px); }
+  .ch--hero .lede { font-size: 16.5px; line-height: 1.55; }
+  .ch--hero .ctas { margin-top: 18px; gap: 12px; }
+  .ch--hero .psst { font-size: 17px !important; }
+  /* the words sit at the top here, so the shade falls from the top, over the cabin behind them */
+  body:not([data-ch]) .world::after, body[data-ch='0'] .world::after {
+    background: linear-gradient(180deg, rgb(5 9 22 / 0.8) 0%, rgb(5 9 22 / 0.66) 55%, rgb(5 9 22 / 0.25) 80%, transparent 100%);
+  }
+  /* draw day: the heading and the mission card stand taller than the other chapters, so the shade does too */
+  body[data-ch='3'] .world::after {
+    background: linear-gradient(0deg, rgb(5 9 22 / 0.9) 0%, rgb(5 9 22 / 0.72) 50%, rgb(5 9 22 / 0.35) 68%, transparent 82%);
+  }
+  .wordmark__name { font-size: 32px; }
+  .top__link { font-size: 18px; }
+}
+@media (max-aspect-ratio: 9/10) and (max-width: 520px) {
+  .ch--hero .ctas .btn { flex: 1 1 100%; text-align: center; }   /* on a phone, two thumb-sized buttons */
 }
 
 /* `.ch__panel > p` styles body text in the story panels; the label must outrank it to keep its own look */
