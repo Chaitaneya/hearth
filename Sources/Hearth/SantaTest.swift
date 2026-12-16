@@ -216,6 +216,24 @@ enum CardTest {
 
         // every card builds, with sensible sizes
         let note = SantaNote(id: "n", loop: 2, body: String(repeating: "A long note that wraps. ", count: 6), at: "2030-12-16T01:30:00Z")
+        // when Hearth looks again: a minute after the server's 5-minute job runs a draw, a reveal or the 7 AM notes
+        func circle(_ status: String, draw: String, exchange: String) -> SantaCircle {
+            SantaCircle(id: status, name: status, status: status, gifts: 1, exchange_at: exchange, draw_at: draw, drawn_at: nil,
+                        timezone: "Asia/Kolkata", budget_amount: nil, budget_currency: nil, is_organizer: false, has_wish: true)
+        }
+        func look(_ cs: [SantaCircle], at now: String) -> String {
+            guard let n = SantaFormat.date(now), let d = SecretSanta.nextLook(SantaSync(name: nil, circles: cs, missions: []), now: n) else { return "none" }
+            let f = ISO8601DateFormatter(); return f.string(from: d)
+        }
+        let draw = "2030-12-15T12:30:00Z", exch = "2030-12-18T12:30:00Z"
+        check(look([circle("open", draw: draw, exchange: exch)], at: "2030-12-15T11:00:00Z") == "2030-12-15T12:31:00Z", "a draw at 6 PM is looked for at 6:01")
+        check(look([circle("open", draw: "2030-12-15T12:32:00Z", exchange: exch)], at: "2030-12-15T11:00:00Z") == "2030-12-15T12:36:00Z", "a draw between the job's runs waits for the next run")
+        check(look([circle("open", draw: draw, exchange: exch)], at: "2030-12-15T12:33:00Z") == "2030-12-15T12:36:00Z", "a draw that hasn't happened yet is looked for again at the next run")
+        check(look([circle("open", draw: draw, exchange: exch)], at: "2030-12-15T13:10:00Z") == "none", "after half an hour it stops looking (a circle too small to draw)")
+        check(look([circle("drawn", draw: draw, exchange: exch)], at: "2030-12-16T00:00:00Z") == "2030-12-16T01:31:00Z", "a drawn circle looks for notes at 7:01 AM in its time zone")
+        check(look([circle("drawn", draw: draw, exchange: "2030-12-16T01:00:00Z")], at: "2030-12-16T00:00:00Z") == "2030-12-16T01:01:00Z", "and for the reveal, if that comes first")
+        check(look([circle("revealed", draw: draw, exchange: exch)], at: "2030-12-16T00:00:00Z") == "none", "a revealed circle needs nothing more")
+
         let multi = SantaCircle(id: "y", name: "Big", status: "drawn", gifts: 2, exchange_at: c.exchange_at, draw_at: c.draw_at, drawn_at: nil,
                                 timezone: "Asia/Kolkata", budget_amount: nil, budget_currency: nil, is_organizer: false, has_wish: true)
         let nc = NoteCardView(SantaCircleMissions(circle: multi, missions: [], notes: [note]), note)

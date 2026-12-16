@@ -263,6 +263,7 @@ final class SecretSanta {
     private(set) var lastSyncAt: Date?
     private var syncing = false
     private var timer: Timer?
+    private var dueTimer: Timer?
 
     var isConnected: Bool { DeviceKey.load() != nil }
 
@@ -288,6 +289,47 @@ final class SecretSanta {
         RunLoop.main.add(t, forMode: .common)
         timer = t
         after(4) { SecretSanta.shared.sync(force: true) }
+    }
+
+    /// The server's 5-minute job draws circles, reveals them, and lets the morning's notes out at 7 AM. Hearth looks
+    /// again a minute after each of those moments, so a gift lands at 5:31 for a 5:30 draw instead of at the next
+    /// 6-hour sync or unlock. A draw or reveal that hasn't happened yet is checked every 5 minutes for half an hour.
+    nonisolated static func nextLook(_ s: SantaSync, now: Date = Date()) -> Date? {
+        let tick: TimeInterval = 300, lag: TimeInterval = 60
+        // the job runs on the 5-minute marks (…:00, …:05), so look just after the first mark at or past the moment
+        func afterJob(_ d: Date) -> Date { Date(timeIntervalSince1970: (d.timeIntervalSince1970 / tick).rounded(.up) * tick + lag) }
+        var looks: [Date] = []
+        func pending(_ moment: Date?) {
+            guard let m = moment else { return }
+            if m > now { looks.append(afterJob(m)) }
+            else if now.timeIntervalSince(m) < 1800 { looks.append(afterJob(now.addingTimeInterval(1))) }
+        }
+        for c in s.circles {
+            switch c.status {
+            case "open": pending(SantaFormat.date(c.draw_at))
+            case "drawn":
+                pending(SantaFormat.date(c.exchange_at))
+                // notes come out at 7 AM in the circle's time zone (or at the exchange, if that's sooner)
+                if let z = TimeZone(identifier: c.timezone) {
+                    var cal = Calendar(identifier: .gregorian); cal.timeZone = z
+                    if let seven = cal.nextDate(after: now, matching: DateComponents(hour: 7, minute: 0), matchingPolicy: .nextTime) {
+                        looks.append(seven.addingTimeInterval(lag))
+                    }
+                }
+            default: break
+            }
+        }
+        return looks.filter { $0 > now }.min()
+    }
+
+    private func scheduleNextLook() {
+        dueTimer?.invalidate()
+        dueTimer = nil
+        guard let s = last, let at = SecretSanta.nextLook(s), at.timeIntervalSinceNow < 7 * 86400 else { return }
+        let t = Timer(fire: at, interval: 0, repeats: false) { _ in MainActor.assumeIsolated { SecretSanta.shared.sync(force: true) } }
+        t.tolerance = 20
+        RunLoop.main.add(t, forMode: .common)
+        dueTimer = t
     }
 
     // MARK: talking to the server
@@ -337,6 +379,7 @@ final class SecretSanta {
                 let s = try JSONDecoder().decode(SantaSync.self, from: data)
                 self.lastSyncAt = Date()
                 self.last = s
+                self.scheduleNextLook()
                 Store.shared.santaCache = data
                 Store.shared.santaName = s.name
                 let delivered = Set(Store.shared.deliveredMissions)
@@ -415,6 +458,8 @@ final class SecretSanta {
 
     private func forget() {
         DeviceKey.delete()
+        dueTimer?.invalidate()
+        dueTimer = nil
         last = nil
         Store.shared.santaCache = nil
         Store.shared.santaName = nil
