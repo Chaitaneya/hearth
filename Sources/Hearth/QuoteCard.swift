@@ -165,104 +165,154 @@ final class CardView: NSView, GiftCardContent {
     var onSave: (() -> Void)?
     private(set) var copyButton: NSButton!
     private let rarity: Rarity
+    private let seed: UInt64
 
-    private let pad: CGFloat = 20
+    // A gift tag: a framed card, the gift on top, the words centred under a little ornament.
+    private let pad: CGFloat = 30
+    private static let frameInset: CGFloat = 9
     private let ink = NSColor(hex: 0x3b2a20)
     private let muted = NSColor(hex: 0x8b7563)
+    private let brown = NSColor(hex: 0x7a4a2c)
+    private var ornamentY: CGFloat = 0
+    private static func centered() -> NSParagraphStyle { let p = NSMutableParagraphStyle(); p.alignment = .center; return p }
+    private static func right() -> NSParagraphStyle { let p = NSMutableParagraphStyle(); p.alignment = .right; return p }
+
+    /// The frame's colour, and the title's.
+    static func accent(_ r: Rarity) -> NSColor {
+        switch r {
+        case .common: return NSColor(hex: 0xb8323a)
+        case .rare: return NSColor(hex: 0xc0901c)
+        case .legendary: return NSColor(hex: 0x8e1a22)
+        }
+    }
 
     init(note: Note, gift: Gift) {
         rarity = gift.rarity
+        seed = gift.seed
         let W = QuoteCard.width
         let inner = W - pad * 2
+        let isLetter = gift.rarity == .legendary
 
         let para = NSMutableParagraphStyle()
-        para.lineHeightMultiple = 1.12
+        para.lineHeightMultiple = isLetter ? 1.16 : 1.14
         para.paragraphSpacing = 4
-        let isLetter = gift.rarity == .legendary
+        para.alignment = isLetter ? .left : .center
         var body = note.text
         if isLetter { body = "Dear friend,\n" + body }
         let quoteAttr = NSAttributedString(string: body, attributes: [
-            .font: QuoteCard.serif(isLetter ? 15.5 : 18.5, italic: isLetter, weight: isLetter ? .regular : .medium),
-            .foregroundColor: NSColor(hex: 0x3b2a20),
-            .paragraphStyle: para,
+            .font: QuoteCard.serif(isLetter ? 16 : 19, italic: isLetter), .foregroundColor: ink, .paragraphStyle: para,
         ])
-        let qh = ceil(quoteAttr.boundingRect(with: CGSize(width: inner, height: 1000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height) + 6
-        let sigH: CGFloat = note.signature == nil ? 0 : 24
-        let H = 16 + 34 + 14 + qh + sigH + 16 + 1 + 8 + 26 + 10
+        func height(_ w: CGFloat) -> CGFloat {
+            ceil(quoteAttr.boundingRect(with: CGSize(width: w, height: 1000), options: [.usesLineFragmentOrigin, .usesFontLeading]).height)
+        }
+        // balanced lines: the narrowest width that still needs no extra line, so the last line isn't a lonely word
+        var qw = inner
+        if !isLetter {
+            let full = height(inner)
+            var lo = inner * 0.55, hi = inner
+            while hi - lo > 2 { let mid = (lo + hi) / 2; if height(mid) > full { lo = mid } else { hi = mid } }
+            qw = ceil(hi)
+        }
+        // measured at qw; the label gets a little more room than that, so it never wraps an extra line
+        let qh = height(qw) + 6
+        qw += 8
+        let sigH: CGFloat = note.signature == nil ? 0 : 26
+        let H = 22 + 38 + 12 + 14 + 10 + 8 + 14 + qh + sigH + 16 + 15 + 12 + 24 + 14
         super.init(frame: CGRect(x: 0, y: 0, width: W, height: H))
         wantsLayer = true
         layer?.backgroundColor = .clear
 
-        var y = H - 16 - 34
+        // the gift, centred at the top
+        var y = H - 22 - 38
         let look = GiftArt.look(for: gift)
-        let icon = NSImageView(frame: CGRect(x: pad - 2, y: y, width: 34, height: 34))
+        let icon = NSImageView(frame: CGRect(x: (W - 38) / 2, y: y, width: 38, height: 38))
         let gimg = Pix.upscale(GiftArt.full(look), 6)
         icon.image = NSImage(cgImage: gimg, size: NSSize(width: gimg.width, height: gimg.height))
         icon.imageScaling = .scaleProportionallyUpOrDown
         addSubview(icon)
 
-        let titleColor: NSColor = gift.rarity == .common ? NSColor(hex: 0xa8362c) : NSColor(hex: gift.rarity == .rare ? 0xb07d12 : 0x8e1a22)
-        let title = NSTextField(labelWithAttributedString: NSAttributedString(string: note.title, attributes: [
-            .font: NSFont.systemFont(ofSize: 10.5, weight: .bold), .kern: 1.4, .foregroundColor: titleColor,
+        // what it is, in small capitals
+        y -= 12 + 14
+        let title = note.title.replacingOccurrences(of: "✦ ", with: "")
+        let t = NSTextField(labelWithAttributedString: NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 10, weight: .bold), .kern: 2, .foregroundColor: CardView.accent(rarity),
+            .paragraphStyle: CardView.centered(),
         ]))
-        title.frame = CGRect(x: pad + 42, y: y + 17, width: inner - 62, height: 15)
-        addSubview(title)
-        let df = DateFormatter(); df.dateFormat = "EEEE, MMM d"
-        let sub = NSTextField(labelWithAttributedString: NSAttributedString(string: "\(df.string(from: Date())) · \(Holiday.countdown())", attributes: [
-            .font: NSFont.systemFont(ofSize: 11, weight: .regular), .foregroundColor: muted,
-        ]))
-        sub.frame = CGRect(x: pad + 42, y: y + 1, width: inner - 42, height: 15)
-        addSubview(sub)
+        t.alignment = .center
+        t.frame = CGRect(x: pad - 10, y: y, width: inner + 20, height: 14)
+        addSubview(t)
 
-        let close = FirstMouseButton(title: "", target: nil, action: nil)
-        close.isBordered = false
-        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")?.withSymbolConfiguration(.init(pointSize: 10, weight: .semibold))
-        close.contentTintColor = muted
-        close.frame = CGRect(x: W - pad - 14, y: H - 16 - 16, width: 18, height: 18)
-        close.target = self; close.action = #selector(closeTapped)
-        addSubview(close)
-
+        // a little ornament (drawn), then the words
+        y -= 10 + 8
+        ornamentY = y + 4
         y -= 14 + qh
         let quote = NSTextField(wrappingLabelWithString: "")
         quote.attributedStringValue = quoteAttr
-        quote.frame = CGRect(x: pad - 2, y: y, width: inner + 4, height: qh)
+        quote.frame = CGRect(x: (W - qw) / 2 - 2, y: y, width: qw + 4, height: qh)
         quote.isSelectable = false
         addSubview(quote)
 
         if let sig = note.signature {
             y -= sigH
             let s = NSTextField(labelWithAttributedString: NSAttributedString(string: sig, attributes: [
-                .font: QuoteCard.serif(16, italic: true), .foregroundColor: NSColor(hex: 0x8e1a22),
+                .font: QuoteCard.serif(17, italic: true), .foregroundColor: NSColor(hex: 0x8e1a22),
+                .paragraphStyle: CardView.right(),
             ]))
-            s.alignment = .right
-            s.frame = CGRect(x: pad, y: y, width: inner, height: 22)
+            s.frame = CGRect(x: pad, y: y, width: inner, height: 24)
             addSubview(s)
         }
 
-        copyButton = button("  Copy card", symbol: "doc.on.doc", x: pad - 4, action: #selector(copyTapped))
-        _ = button("  Save image", symbol: "square.and.arrow.down", x: copyButton.frame.maxX + 10, action: #selector(saveTapped))
-
-        let count = Store.shared.openedCount
-        let stat = NSTextField(labelWithAttributedString: NSAttributedString(string: "#\(max(1, count))", attributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 10.5, weight: .medium), .foregroundColor: muted.a(0.8),
+        // when
+        y -= 16 + 15
+        let df = DateFormatter(); df.dateFormat = "d MMMM"
+        let when = NSTextField(labelWithAttributedString: NSAttributedString(string: "\(df.string(from: Date())) · \(Holiday.countdown())", attributes: [
+            .font: QuoteCard.serif(12.5, italic: true), .foregroundColor: muted, .paragraphStyle: CardView.centered(),
         ]))
-        stat.alignment = .right
-        stat.frame = CGRect(x: W - pad - 40, y: 15, width: 40, height: 14)
-        addSubview(stat)
+        when.alignment = .center
+        when.frame = CGRect(x: pad - 10, y: y, width: inner + 20, height: 16)
+        addSubview(when)
+
+        // keep it: two quiet links, centred
+        copyButton = link("Copy card", action: #selector(copyTapped))
+        let save = link("Save image", action: #selector(saveTapped))
+        let dot = NSTextField(labelWithAttributedString: NSAttributedString(string: "·", attributes: [
+            .font: NSFont.systemFont(ofSize: 12, weight: .bold), .foregroundColor: muted.a(0.6),
+        ]))
+        dot.sizeToFit()
+        let gap: CGFloat = 8
+        let rowW = copyButton.frame.width + gap + dot.frame.width + gap + save.frame.width
+        var x = (W - rowW) / 2
+        let by: CGFloat = 14
+        copyButton.frame.origin = P(x, by); x += copyButton.frame.width + gap
+        dot.frame.origin = P(x, by + 3); x += dot.frame.width + gap
+        save.frame.origin = P(x, by)
+        addSubview(dot)
+
+        // its number, top left; close, top right
+        let inset = CardView.frameInset
+        let count = Store.shared.openedCount
+        let no = NSTextField(labelWithAttributedString: NSAttributedString(string: "No. \(max(1, count))", attributes: [
+            .font: QuoteCard.serif(11.5, italic: true), .foregroundColor: muted.a(0.85),
+        ]))
+        no.frame = CGRect(x: inset + 12, y: H - inset - 12 - 15, width: 80, height: 15)
+        addSubview(no)
+        let close = FirstMouseButton(title: "", target: self, action: #selector(closeTapped))
+        close.isBordered = false
+        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close")?.withSymbolConfiguration(.init(pointSize: 9.5, weight: .semibold))
+        close.contentTintColor = muted
+        close.frame = CGRect(x: W - inset - 12 - 16, y: H - inset - 12 - 15, width: 18, height: 18)
+        addSubview(close)
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    private func button(_ title: String, symbol: String, x: CGFloat, action: Selector) -> NSButton {
+    private func link(_ title: String, action: Selector) -> NSButton {
         let b = FirstMouseButton(title: title, target: self, action: action)
         b.isBordered = false
-        b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: 11, weight: .medium))
-        b.imagePosition = .imageLeading
-        b.contentTintColor = NSColor(hex: 0x7a4a2c)
         b.attributedTitle = NSAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor(hex: 0x7a4a2c),
+            .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: brown,
         ])
         b.sizeToFit()
-        b.frame = CGRect(x: x, y: 10, width: b.frame.width + 4, height: 24)
+        b.frame.size = CGSize(width: b.frame.width + 2, height: 22)
         addSubview(b)
         return b
     }
@@ -271,7 +321,73 @@ final class CardView: NSView, GiftCardContent {
     @objc private func copyTapped() { onCopy?() }
     @objc private func saveTapped() { onSave?() }
 
-    override func draw(_ dirtyRect: NSRect) { CardView.paper(bounds, rarity: rarity, pad: pad, dividerY: 42) }
+    override func draw(_ dirtyRect: NSRect) {
+        CardView.tag(bounds, rarity: rarity, seed: seed)
+        CardView.ornament(center: P(bounds.midX, ornamentY), rarity: rarity)
+    }
+
+    /// The tag: warm paper with a faint grain, a double frame in the rarity's colour, a star at each corner.
+    static func tag(_ bounds: CGRect, rarity: Rarity, seed: UInt64) {
+        let r = bounds.insetBy(dx: 0.5, dy: 0.5)
+        let p = NSBezierPath.rrect(r, 14)
+        let top: NSColor, bottom: NSColor
+        switch rarity {
+        case .common: top = NSColor(hex: 0xfffbf3); bottom = NSColor(hex: 0xf7ecda)
+        case .rare: top = NSColor(hex: 0xfffcee); bottom = NSColor(hex: 0xf8e9bf)
+        case .legendary: top = NSColor(hex: 0xfffaf3); bottom = NSColor(hex: 0xf5e3d2)
+        }
+        gradient(bottom, top).draw(in: p, angle: 90)
+        NSGraphicsContext.current?.saveGraphicsState()
+        p.addClip()
+        var rnd = Rand(seed % 100_000 + 7)
+        for _ in 0..<220 {
+            NSColor(hex: 0x7a4a2c).a(rnd.range(0.025, 0.06)).setFill()
+            let d = rnd.range(0.4, 0.8)
+            NSBezierPath.oval(rnd.range(0, bounds.width), rnd.range(0, bounds.height), d, d).fill()
+        }
+        NSGraphicsContext.current?.restoreGraphicsState()
+        NSColor(hex: 0xdcc6a2).setStroke()
+        p.lineWidth = 1
+        p.stroke()
+
+        let a = accent(rarity)
+        let fr = bounds.insetBy(dx: frameInset, dy: frameInset)
+        let outer = NSBezierPath.rrect(fr, 8)
+        outer.lineWidth = 1.4
+        a.a(rarity == .rare ? 0.75 : 0.55).setStroke()
+        outer.stroke()
+        let innerP = NSBezierPath.rrect(fr.insetBy(dx: 3.5, dy: 3.5), 5.5)
+        innerP.lineWidth = 0.7
+        (rarity == .legendary ? NSColor(hex: 0xd4a537) : a).a(0.4).setStroke()
+        innerP.stroke()
+        // corner stars sit on the frame, with a little paper behind them so the lines stop short
+        let paperBehind = rarity == .rare ? NSColor(hex: 0xfcf3d6) : NSColor(hex: 0xfcf4e8)
+        for c in [P(fr.minX + 6, fr.minY + 6), P(fr.maxX - 6, fr.minY + 6), P(fr.minX + 6, fr.maxY - 6), P(fr.maxX - 6, fr.maxY - 6)] {
+            paperBehind.setFill(); NSBezierPath.oval(c.x, c.y, 6, 6).fill()
+            star(c, 5.5, rarity == .common ? NSColor(hex: 0x3f8f55) : a)
+        }
+    }
+
+    /// A short rule, a star, a short rule.
+    static func ornament(center c: CGPoint, rarity: Rarity) {
+        let a = accent(rarity)
+        a.a(0.45).setFill()
+        NSBezierPath(rect: CGRect(x: c.x - 34, y: c.y - 0.5, width: 24, height: 1)).fill()
+        NSBezierPath(rect: CGRect(x: c.x + 10, y: c.y - 0.5, width: 24, height: 1)).fill()
+        star(c, 4.5, a)
+        if rarity == .rare {
+            star(P(c.x - 42, c.y), 2.2, a.a(0.7))
+            star(P(c.x + 42, c.y), 2.2, a.a(0.7))
+        }
+    }
+
+    /// A four-pointed star.
+    static func star(_ c: CGPoint, _ r: CGFloat, _ color: NSColor) {
+        let k = r * 0.28
+        color.setFill()
+        NSBezierPath.poly([P(c.x, c.y + r), P(c.x + k, c.y + k), P(c.x + r, c.y), P(c.x + k, c.y - k),
+                           P(c.x, c.y - r), P(c.x - k, c.y - k), P(c.x - r, c.y), P(c.x - k, c.y + k)]).fill()
+    }
 
     static func paper(_ bounds: CGRect, rarity: Rarity, pad: CGFloat, dividerY: CGFloat) {
         let r = bounds.insetBy(dx: 0.5, dy: 0.5)
