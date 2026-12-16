@@ -232,6 +232,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// note from your Santa (mornings), and a gold one per revealed circle (exchange day: who your Santa was).
     private func deliverGifts(missions: [(SantaCircle, SantaMission)], reveals: [SantaCircleMissions], notes: [(SantaCircleMissions, SantaNote)]) {
         guard !store.hidden, !paused else { return }              // they'll come at the next sync
+        let swap = SecretSanta.retarget(store.gifts, for: missions)
+        if !swap.moved.isEmpty {
+            store.gifts = swap.gifts
+            store.deliveredMissions += swap.moved
+        }
+        let missions = swap.rest
         var used = Set(store.gifts.map(\.slot))
         var gifts: [Gift] = []
         var wanted: [(key: String, ref: MissionRef, noRoom: String)] = missions.map { c, m in

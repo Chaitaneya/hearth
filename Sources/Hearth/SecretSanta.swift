@@ -466,8 +466,29 @@ final class SecretSanta {
         onDisconnected?()
     }
 
-    /// The same mission keeps its key; a new giftee (someone left, a latecomer) makes a new one, and a new gift.
+    /// The same mission keeps its key; a new giftee (someone left, a latecomer) makes a new one, and a new gift
+    /// unless the old one is still unopened under the tree (see retarget).
     static func key(_ c: SantaCircle, _ m: SantaMission) -> String { "\(c.id)|\(m.loop)|\(m.giftee.name)" }
+    /// A red gift still unopened under the tree whose mission changed (a latecomer slotted in next to you) already opens
+    /// to your new person, so it takes the new key and the sleigh doesn't bring a second one. Once a gift is opened it's
+    /// gone from the tree, so a mission that changes after that (someone left) still comes as a new gift.
+    static func retarget(_ gifts: [Gift], for missions: [(SantaCircle, SantaMission)])
+        -> (gifts: [Gift], moved: [String], rest: [(SantaCircle, SantaMission)]) {
+        var gifts = gifts, moved: [String] = [], rest: [(SantaCircle, SantaMission)] = []
+        for (c, m) in missions {
+            let k = key(c, m)
+            if let i = gifts.firstIndex(where: { g in
+                guard let r = g.mission, !r.isNote, !r.isReveal else { return false }
+                return r.circle == c.id && r.loop == m.loop && r.key != k
+            }) {
+                gifts[i].mission?.key = k
+                moved.append(k)
+            } else {
+                rest.append((c, m))
+            }
+        }
+        return (gifts, moved, rest)
+    }
     /// The reveal's gift keeps its key while the names stay the same (a late "yes" brings a new one).
     static func revealKey(_ cm: SantaCircleMissions) -> String { "reveal|\(cm.circle.id)|\(cm.santaNames.joined(separator: ","))" }
     /// Each note is its own envelope.

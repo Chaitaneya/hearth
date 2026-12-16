@@ -234,6 +234,31 @@ enum CardTest {
         check(look([circle("drawn", draw: draw, exchange: "2030-12-16T01:00:00Z")], at: "2030-12-16T00:00:00Z") == "2030-12-16T01:01:00Z", "and for the reveal, if that comes first")
         check(look([circle("revealed", draw: draw, exchange: exch)], at: "2030-12-16T00:00:00Z") == "none", "a revealed circle needs nothing more")
 
+        // a latecomer changes your person before you've opened your red gift: that gift takes the new person, no second one
+        func person(_ name: String, loop: Int = 1) -> SantaMission {
+            SantaMission(loop: loop, opened: false, giftee: SantaGiftee(name: name, wish: nil, wish_waiting: false, likes: [], dislikes: [],
+                                                                       wishlist_url: nil, linkedin: nil, x: nil, instagram: nil))
+        }
+        func red(_ m: SantaMission, slot: Int) -> Gift {
+            Gift(seed: 1, rarity: .legendary, arrived: Date(), slot: slot, sleptSeconds: 0, sender: nil,
+                 mission: MissionRef(circle: c.id, loop: m.loop, key: SecretSanta.key(c, m)))
+        }
+        let riya = red(person("Riya"), slot: 4)
+        let envelope = Gift(seed: 2, rarity: .rare, arrived: Date(), slot: 5, sleptSeconds: 0, sender: nil,
+                            mission: MissionRef(circle: c.id, loop: 1, key: "note|n1"))
+        var s = SecretSanta.retarget([riya, envelope], for: [(c, person("Dani"))])
+        check(s.rest.isEmpty && s.moved == [SecretSanta.key(c, person("Dani"))], "an unopened gift whose person changed brings no second gift")
+        check(s.gifts[0].id == riya.id && s.gifts[0].mission?.key == SecretSanta.key(c, person("Dani")), "the gift under the tree now belongs to the new person")
+        check(s.gifts[1] == envelope, "an envelope from the same loop is left alone")
+        s = SecretSanta.retarget([envelope], for: [(c, person("Dani"))])
+        check(s.moved.isEmpty && s.rest.count == 1, "an opened gift (gone from the tree) means the new person comes as a new gift")
+        s = SecretSanta.retarget([riya], for: [(c, person("Arjun", loop: 2))])
+        check(s.moved.isEmpty && s.rest.count == 1 && s.gifts == [riya], "two gifts each: the second loop's gift doesn't take the first one's place")
+        let other = SantaCircle(id: "y", name: "Other", status: "drawn", gifts: 1, exchange_at: exch, draw_at: draw, drawn_at: nil,
+                                timezone: "Asia/Kolkata", budget_amount: nil, budget_currency: nil, is_organizer: false, has_wish: true)
+        s = SecretSanta.retarget([riya], for: [(other, person("Dani"))])
+        check(s.moved.isEmpty && s.rest.count == 1, "another circle's mission is never mixed up with this one")
+
         let multi = SantaCircle(id: "y", name: "Big", status: "drawn", gifts: 2, exchange_at: c.exchange_at, draw_at: c.draw_at, drawn_at: nil,
                                 timezone: "Asia/Kolkata", budget_amount: nil, budget_currency: nil, is_organizer: false, has_wish: true)
         let nc = NoteCardView(SantaCircleMissions(circle: multi, missions: [], notes: [note]), note)
