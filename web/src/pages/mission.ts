@@ -130,8 +130,9 @@ function confetti(into: HTMLElement) {
   setTimeout(() => box.remove(), 2400)
 }
 
-/** The gold gift: who your Secret Santa was. Opening it is only remembered in this browser. */
-function revealGift(d: Drawn) {
+/** The gold gift: who your Secret Santa was. Opening it is only remembered in this browser.
+ *  `opened` runs when it's unwrapped, so the notes below can sign with the name at the same moment. */
+function revealGift(d: Drawn, opened: () => void) {
   const card = revealCard(d)
   if (!named(d).length || seen(d)) return card
   const box = h('div', { class: 'wrapped' })
@@ -143,6 +144,7 @@ function revealGift(d: Drawn) {
     card.classList.add('mission--pop')
     box.replaceWith(card)
     confetti(card)
+    opened()
     if (!drawn.some((x) => named(x).length && !seen(x))) catSays('Merry Christmas! 🎄', 'Only you see who your own Santa was. Nobody ever sees the whole list.')
   })
   box.append(open)
@@ -173,7 +175,7 @@ if (!me.circles.length) {
 } else if (!drawn.length) {
   catSays(`Hi ${me.name}!`, 'Names haven’t been drawn yet. On draw day, a wrapped gift appears here for each circle.')
 } else if (drawn.some((d) => named(d).length && !seen(d))) {
-  catSays('It’s exchange day. 🎉', 'Open the gold gift to see who your Secret Santa was.')
+  catSays('The Santas are revealed. 🎉', 'Open the gold gift to see who your Secret Santa was.')
 } else if (drawn.some((d) => unseenNotes({ ...d, notes: d.notes ?? [], muted_loops: [] }))) {
   catSays('A note came by sleigh.', 'Your Secret Santa wrote to you. It’s waiting below, still sealed.')
 } else {
@@ -184,11 +186,16 @@ if (!me.circles.length) {
 next(
   ...drawn.flatMap((d) => {
     const revealed = d.circle.status === 'revealed'
+    // Notes sign with your Santa's name only once you've unwrapped the gold gift, so they can't spoil it.
+    const notes = () => mailbox({ ...d, notes: d.notes ?? [], muted_loops: d.muted_loops ?? [],
+      santas: named(d).length && !seen(d) ? undefined : d.santas })
+    let box = notes()
+    const unwrapped = () => { const next = notes(); box.replaceWith(next); box = next }
     return [
       h('h2', { class: 'sub' }, d.circle.name),
-      revealed && d.santas?.length ? revealGift(d) : null,
+      revealed && d.santas?.length ? revealGift(d, unwrapped) : null,
       ...d.missions.flatMap((m) => (m.opened ? opened(d.circle, m, d.missions.length) : [wrapped(d.circle, m, d.missions.length)])),
-      mailbox({ ...d, notes: d.notes ?? [], muted_loops: d.muted_loops ?? [] }),
+      box,
       revealed ? null : revealNote(d),
       revealed ? null : h('div', { class: 'row' }, calendarLink(d.circle)),
     ]
