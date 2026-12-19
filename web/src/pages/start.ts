@@ -11,6 +11,7 @@ const { me } = await signedIn()
 
 // ───────── the answers so far ─────────
 const HOUR = 3600e3
+const SOONEST = 40 * HOUR   // the exchange is at least this far away: time to join, then a day to buy a gift
 const SEASON_END = Date.parse('2027-01-15T00:00:00Z')
 
 function firstGuess(): { date: string; time: string } {
@@ -18,9 +19,9 @@ function firstGuess(): { date: string; time: string } {
   const now = Date.now()
   const today = isoToZoned(new Date(now).toISOString(), zone)
   const year = Number(today.date.slice(0, 4))
-  // Christmas Eve evening if there's time; otherwise four days out.
+  // Christmas Eve evening if there's time (40 hours, plus a couple to fill this in); otherwise four days out.
   const eve = zonedToIso(`${year}-12-24`, '18:00', zone)
-  if (eve && Date.parse(eve) > now + 72 * HOUR) return { date: `${year}-12-24`, time: '18:00' }
+  if (eve && Date.parse(eve) > now + SOONEST + 2 * HOUR) return { date: `${year}-12-24`, time: '18:00' }
   return { date: isoToZoned(new Date(now + 4 * 24 * HOUR).toISOString(), zone).date, time: '18:00' }
 }
 
@@ -42,11 +43,11 @@ const draft = {
 const exchangeIso = () => zonedToIso(draft.date, draft.time, draft.zone)
 const customDrawIso = () => (draft.customDraw ? zonedToIso(draft.drawDate, draft.drawTime, draft.zone) : null)
 
-/** Same rule as the database: 3 days before, or 2 if that's too close to now. */
+/** Same rule as the database: 3 days before. If that's too close to now, 2 days before, but not sooner than 16 hours from now. */
 function defaultDraw(exchange: string): string {
   const x = Date.parse(exchange)
   const three = x - 72 * HOUR
-  return new Date(three >= Date.now() + 12 * HOUR ? three : x - 48 * HOUR).toISOString()
+  return new Date(three >= Date.now() + 12 * HOUR ? three : Math.max(x - 48 * HOUR, Date.now() + 16 * HOUR)).toISOString()
 }
 const drawIso = () => customDrawIso() ?? (exchangeIso() ? defaultDraw(exchangeIso()!) : null)
 
@@ -54,12 +55,12 @@ const drawIso = () => customDrawIso() ?? (exchangeIso() ? defaultDraw(exchangeIs
 function dateProblem(): string | null {
   const x = exchangeIso()
   if (!x) return 'Pick a day and a time for the gift exchange.'
-  if (Date.parse(x) < Date.now() + 60 * HOUR) return 'The exchange needs to be at least 2½ days away, so there’s time to join and to buy a gift.'
+  if (Date.parse(x) < Date.now() + SOONEST) return 'The exchange needs to be at least 40 hours away, so there’s time to join and to buy a gift.'
   if (Date.parse(x) > SEASON_END) return 'Hearth’s season ends on 15 January. Pick an exchange day before then.'
   if (draft.customDraw) {
     const d = customDrawIso()
     if (!d) return 'Pick a day and a time for drawing names.'
-    if (Date.parse(d) > Date.parse(x) - 48 * HOUR) return 'Names need to be drawn at least 2 days before the exchange, so there’s time to shop.'
+    if (Date.parse(d) > Date.parse(x) - 24 * HOUR) return 'Names need to be drawn at least a day before the exchange, so there’s time to shop.'
     if (Date.parse(d) < Date.now() + HOUR) return 'Names can be drawn from an hour from now. Pick a later time.'
   }
   return null
@@ -116,7 +117,7 @@ function askName() {
 
 function askDate() {
   catSays('When do you swap gifts?', 'Pick the day of your party, call or office exchange.')
-  const minDay = isoToZoned(new Date(Date.now() + 60 * HOUR).toISOString(), draft.zone).date
+  const minDay = isoToZoned(new Date(Date.now() + SOONEST).toISOString(), draft.zone).date
   const date = h('input', { class: 'input', type: 'date', name: 'date', value: draft.date, min: minDay, max: '2027-01-14', required: true })
   const time = h('input', { class: 'input', type: 'time', name: 'time', value: draft.time, step: 900, required: true })
   const zone = h('select', { class: 'input select', name: 'zone' })
@@ -139,8 +140,9 @@ function askDate() {
   const paint = () => {
     read()
     const d = drawIso()
-    // an exchange too soon puts the usual draw time in the past: say nothing (the error says what's wrong)
-    drawLine.textContent = d && !draft.customDraw && Date.parse(d) > Date.now()
+    // an exchange too soon has no usual draw time: say nothing (the error says what's wrong)
+    const x = exchangeIso()
+    drawLine.textContent = d && x && !draft.customDraw && Date.parse(x) >= Date.now() + SOONEST
       ? `Santa’s sleigh draws names on ${when(d, draft.zone)}. Everyone joins before then.`
       : ''
     drawLine.hidden = !drawLine.textContent

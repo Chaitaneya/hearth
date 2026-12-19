@@ -30,13 +30,13 @@ select public.api_me('00000000-0000-0000-0000-0000000000c3', 'arjun@example.com'
 -- ── starting a circle: the rules ──
 select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', '  ', 1, now() + interval '10 days', 'Asia/Kolkata')$q$, 'name_required', 'circle needs a name');
 select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'X', 4, now() + interval '10 days', 'Asia/Kolkata')$q$, 'bad_gifts', 'gifts per person is 1–3');
-select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'X', 1, now() + interval '1 day', 'Asia/Kolkata')$q$, 'exchange_too_soon', 'exchange at least 2 days away');
+select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'X', 1, now() + interval '1 day', 'Asia/Kolkata')$q$, 'exchange_too_soon', 'exchange at least 40 hours away');
 select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'X', 1, '2027-03-01', 'Asia/Kolkata')$q$, 'exchange_too_late', 'exchange before the season ends');
 select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'X', 1, now() + interval '10 days', 'Mars/Olympus')$q$, 'bad_timezone', 'real timezone');
-select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'X', 1, now() + interval '10 days', 'Asia/Kolkata', now() + interval '9 days')$q$, 'draw_too_late', 'draw at least 2 days before the exchange');
+select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'X', 1, now() + interval '10 days', 'Asia/Kolkata', now() + interval '9 days 12 hours')$q$, 'draw_too_late', 'draw at least a day before the exchange');
 select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'X', 1, now() + interval '10 days', 'Asia/Kolkata', null, 1000)$q$, 'bad_budget', 'budget needs a currency');
 select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'X', 1, now() + interval '10 days', 'Asia/Kolkata', now() - interval '1 day')$q$, 'draw_too_soon', 'draw is in the future');
-select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'X', 1, now() + interval '59 hours', 'Asia/Kolkata')$q$, 'exchange_too_soon', 'exchange needs time to join and buy');
+select pg_temp.expect_error($q$select public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'X', 1, now() + interval '39 hours', 'Asia/Kolkata')$q$, 'exchange_too_soon', 'exchange needs time to join and buy');
 
 create temp table t (k text primary key, v jsonb);
 grant all on t to service_role;
@@ -46,8 +46,8 @@ select pg_temp.ok((select v->>'name' = 'College Gang' from t where k = 'c'), 'na
 select pg_temp.ok((select (v->>'invite_code') ~ '^[a-z]+-[a-z]+-[0-9]{4}$' from t where k = 'c'), 'friendly invite code');
 select pg_temp.ok((select (v->>'draw_at')::timestamptz between now() + interval '8 days 23 hours' and now() + interval '9 days 1 hour' from t where k = 'c'), 'draw defaults to 3 days before the exchange');
 select pg_temp.ok((select v->>'budget_currency' = 'INR' and (v->>'members')::int = 1 from t where k = 'c'), 'currency upper-cased; organizer is the first member');
-insert into t values ('soon', public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'Soon', 1, now() + interval '61 hours', 'Asia/Kolkata'));
-select pg_temp.ok((select (v->>'draw_at')::timestamptz between now() + interval '12 hours' and now() + interval '14 hours' from t where k = 'soon'), 'exchange under 3 days away: draw 2 days before, not in the past');
+insert into t values ('soon', public.api_create_circle('00000000-0000-0000-0000-0000000000a1', 'Soon', 1, now() + interval '41 hours', 'Asia/Kolkata'));
+select pg_temp.ok((select (v->>'draw_at')::timestamptz between now() + interval '15 hours' and now() + interval '17 hours' from t where k = 'soon'), 'exchange under 3 days away: names drawn 16 hours from now, not in the past');
 reset role;
 update hearth.circles set exchange_at = now() + interval '50 hours', draw_at = now() + interval '1 hour' where id = (select (v->>'id')::uuid from t where k = 'soon');
 set role service_role;

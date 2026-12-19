@@ -79,7 +79,7 @@ select pg_temp.expect_error($q$
   values ('x', 'ember-otter-4821', 4, now() + interval '10 days', 'Asia/Kolkata', now())$q$, '23514', 'gifts per person > 3');
 select pg_temp.expect_error($q$
   insert into hearth.circles (name, invite_code, exchange_at, timezone, draw_at)
-  values ('x', 'ember-otter-4821', now() + interval '10 days', 'Asia/Kolkata', now() + interval '9 days')$q$, '23514', 'draw < 2 days before exchange');
+  values ('x', 'ember-otter-4821', now() + interval '10 days', 'Asia/Kolkata', now() + interval '9 days 12 hours')$q$, '23514', 'draw < a day before exchange');
 select pg_temp.expect_error($q$
   insert into hearth.circles (name, invite_code, exchange_at, timezone, draw_at)
   values ('x', 'Ember Otter', now() + interval '10 days', 'Asia/Kolkata', now())$q$, '23514', 'invite code format');

@@ -71,9 +71,9 @@ export function sayError(e: unknown): string {
     case 'exchange_at_required':
     case 'bad_exchange_at': return 'Pick a day and a time for the gift exchange.'
     case 'bad_draw_at': return 'Pick a day and a time for drawing names.'
-    case 'exchange_too_soon': return 'The exchange needs to be at least 2½ days away, so there’s time to join and to buy a gift.'
+    case 'exchange_too_soon': return 'The exchange needs to be at least 40 hours away, so there’s time to join and to buy a gift.'
     case 'exchange_too_late': return 'Hearth’s season ends on 15 January. Pick an exchange day before then.'
-    case 'draw_too_late': return 'Names need to be drawn at least 2 days before the exchange, so there’s time to shop.'
+    case 'draw_too_late': return 'Names need to be drawn at least a day before the exchange, so there’s time to shop.'
     case 'draw_too_soon': return 'Names can be drawn from an hour from now. Pick a later time.'
     case 'bad_budget': return 'The budget needs a whole number and a currency.'
     case 'bad_reveal': return 'Pick how people find out who their Santa was.'
