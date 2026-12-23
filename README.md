@@ -1,113 +1,162 @@
 <p align="center">
-  <img src="docs/icon.png" width="120" alt="Hearth app icon">
+  <a href="https://youtu.be/PFCfjnZFKjw"><img src="docs/trailer.jpg" width="820" alt="Watch the two-minute trailer: Santa's sleigh flies over a pixel-art fireplace, a cat in a Santa hat and a Christmas tree"></a>
 </p>
 
 <h1 align="center">Hearth</h1>
 
 <p align="center">
-  <b>A cozy pixel-art fireplace, Christmas tree and cat that live on top of your Mac.</b><br>
-  Close your lid at night, and Santa visits while it sleeps.
+  <b>Free Secret Santa for teams, delivered by sleigh.</b><br>
+  It comes with a pixel-art fireplace, a Christmas tree and a cat that live on your Mac.
 </p>
 
 <p align="center">
-  <img src="docs/scene.png" alt="The fireplace, the cat in a Santa hat, and the Christmas tree with gifts">
+  🎁 Three companies ran their 2026 Secret Santa on Hearth.
+</p>
+
+<p align="center">
+  <a href="https://santa.hearth-christmas.workers.dev"><b>Start a Secret Santa</b></a> ·
+  <a href="#install-the-mac-app"><b>Get the Mac app</b></a> ·
+  <a href="https://youtu.be/PFCfjnZFKjw"><b>Watch the trailer</b></a>
 </p>
 
 ---
 
-## What it is
+Hearth has two parts, and each works without the other:
 
-Hearth is a tiny native macOS app (Swift + AppKit + Core Animation, no Electron) that puts a
-little cozy corner on your desktop:
+- **The website** runs your team's Secret Santa. It works on any phone or computer.
+- **The Mac app** puts a small Christmas scene on your desktop. Connect it to your circle, and Santa's sleigh
+  brings your Secret Santa missions to your screen.
 
-- **A crackling fireplace** with stockings, a garland mantel and pixel flames.
-- **A cat in a Santa hat** (Ginger, Midnight, Smoke or Snow) that follows the fire wherever you drag it,
-  then curls up and naps. Bother her too much and she gets grumpy.
-- **Snow you can play with.** Flakes drift over your screen, swirl away from your cursor and settle along
-  the bottom. Roll snowballs, stack them into snowmen and dress them up.
-- **A Christmas tree** with twinkling lights, baubles and a glowing star.
-- **Gifts that appear while your Mac sleeps.** Close the lid, wake it up, and Santa's sleigh flies
-  across the top of your screen and drops presents under the tree.
-- **Every gift is a wish from a person**: their first name, their city and what they're wishing for
-  this season. Gifts from strangers stay anonymous. Gifts from your **circle** (friends or a team) also
-  show their X / Instagram handle so you can say hi. Open one and you get a card you can copy or save as
-  a share-ready image.
+## Secret Santa for your team
 
-It floats above your apps (or sits on the desktop only, your choice) and stays out of full-screen apps.
-Clicks pass straight through everywhere except the fireplace, the cat, the tree and the gifts.
+<p align="center">
+  <img src="docs/mission.jpg" width="820" alt="A mission card open on a Mac desktop: You're Secret Santa for Riya, with a wish, likes, dislikes, a budget and the exchange date">
+</p>
 
-## Things to try
+1. **Start a circle.** Sign in with Google, then pick a name, an exchange day and a budget. It takes about two minutes.
+2. **Share one link.** Everyone who joins writes a wish, plus things they'd love and things they wouldn't.
+3. **Hearth draws the names.** You get a mission with the name of your giftee and what they wished for. Read it on
+   the website, or let the sleigh drop it under the tree on your Mac.
+4. **Send a note.** You can write your giftee one short note a day. It arrives at 7 the next morning with a North
+   Pole postmark and no name on it.
+5. **Find out who it was.** On exchange day, a gold gift shows who your own Secret Santa was.
+
+Some details organizers ask about:
+
+| | |
+| --- | --- |
+| **Who can see the matches?** | Nobody in the circle, including the organizer. |
+| **Someone joined late?** | The sleigh slots them in without changing a mission that someone has opened. |
+| **How many people?** | From 3 up to 2,000. For more than one gift each, you need a few more: 5 people for 2 gifts, 7 for 3. |
+| **Which dates?** | Any exchange at least 40 hours away, until 14 January 2027. |
+| **Want to keep the mystery?** | Choose "only if both say yes", and names stay secret unless both people agree. |
+| **What does it cost?** | It's free and has no ads. |
+
+## The Mac app
+
+<p align="center">
+  <img src="docs/scene.png" width="700" alt="The fireplace, the cat asleep in a Santa hat, and the Christmas tree with gifts">
+</p>
+
+Close your lid at night. When you open it, Santa's sleigh flies across the top of your screen and drops a gift under
+the tree. In between, there's plenty to poke at:
 
 | You do | Hearth does |
 | --- | --- |
-| **Drag the fireplace** | The cat wakes up, watches, then walks (or runs, if it's far) over to the fire and settles down |
-| **Click the fire, again and again** | It roars higher with every click. By the 3rd click the flames lick out of the arch and sparks jump onto the floor. At full blaze the cat jumps with a "!" |
-| **Click the cat, again and again** | Happy eyes → waves a paw → stands up with both paws raised → grabby paws |
-| **Click the tree, again and again** | Shakes harder each time, the star spins, snow falls off the branches. At max, the tree hops and bursts confetti |
-| **Pick up the cat** | It dangles, then walks back to the fire when you let go |
-| **Sleep your Mac for a minute or more** | After you unlock, Santa flies over and drops a gift (two after 5+ hours of sleep) |
-| **Click a gift** | The lid pops off with confetti, and a card shows who it's from and their wish (plus "say hi" links if it's from your circle) |
-| **Drag through the snow by the fire** | A snowball rolls along, growing as it picks up snow and leaving a bare trail |
-| **Roll one snowball into another** | The smaller one pops on top. Two or three balls make a snowman (with coal eyes and a carrot nose) |
-| **Click a snowman** | Its wardrobe opens: scarf, hats, mittens and more. You earn a new piece for every 15 minutes Hearth runs |
-| **Build a snowman next to the fire** | It sweats, then melts into a puddle |
-| **Keep dragging the cat around** | She gets grumpy (💢), hisses instead of purring, and if you push it she knocks your snowman over |
+| **Drag the fireplace** | The cat wakes up, walks over to it and settles down again |
+| **Keep clicking the fire** | It roars higher until the flames lick out of the arch and the cat jumps |
+| **Click the cat** | She waves, then stands up with both paws raised. Bother her too much and she gets grumpy |
+| **Click the tree** | It shakes harder each time, then hops and bursts into confetti |
+| **Drag through the snow by the fire** | A snowball rolls along and grows. Stack two or three for a snowman |
+| **Click a snowman** | Its wardrobe opens. You earn new hats and scarves the longer Hearth runs |
+| **Build a snowman beside the fire** | It melts into a puddle |
+| **Annoy the cat near a snowman** | She knocks it over |
 
-Everything calms back down on its own a few seconds after you stop clicking.
+Hearth floats above your apps, or sits on the desktop only if you prefer. It stays out of full-screen apps and makes
+no sound. Clicks pass through everywhere except the things you can touch.
 
 <p align="center">
-  <img src="docs/cat.png" width="49%" alt="The cat's poses: sitting, waving, paws up, sleepy, sleeping, walking">
-  <img src="docs/blaze.png" width="49%" alt="The fireplace at full blaze, flames spilling out of the arch">
+  <img src="docs/cat.png" width="49%" alt="The cat's poses: sitting, waving, paws up, grumpy, sleeping and walking">
+  <img src="docs/blaze.png" width="43%" alt="The fireplace at full blaze, with flames spilling out of the arch">
 </p>
 
-## Gifts
+### Install the Mac app
 
-<p align="center">
-  <img src="docs/card-sender.png" width="44%" alt="A gift card from a person, showing their wish and social handles">
-  <img src="docs/share-sender.png" width="40%" alt="The 1080×1350 share image">
-</p>
-
-- **Common gifts** come wrapped in all sorts of paper. Each one is a wish from a person.
-- **Strangers stay anonymous, friends get identity.** Gifts from The Big Fire (the public pool) show only
-  a first name, a city and the wish: no handles, no links. Handles and "say hi" appear only on gifts from
-  your own circle. This is deliberate: handles typed into a form can't be verified, and anonymous wishes
-  leave nothing worth spamming, impersonating or scraping.
-- **Rare golden gifts** glow and sparkle.
-- **Legendary gifts** are a letter from Santa himself, mentioning how long you slept.
-- **Copy card / Save image** renders a 1080×1350 portrait image (Instagram-ready) with the wish on it
-  (and the sender's handle, for circle gifts). Saved images go to `~/Pictures/Hearth`.
-
-> **Status:** the backend that collects real people's wishes isn't built yet, so gifts currently
-> come from **10 built-in demo senders**, marked "DEMO SENDER". When the backend lands, it drops real
-> entries into `~/Library/Application Support/Hearth/pool.json`. The app strips handles from any entry
-> that isn't from a circle, even if the file contains them. The full v1 plan is in
-> [docs/v1-plan.md](docs/v1-plan.md).
-
-## Install & run
-
-Requirements: a Mac with Apple silicon (M1 or newer) and macOS 14 or later.
-
-### One-line install (recommended)
+You need a Mac with Apple silicon (M1 or newer) and macOS 14 or later. Paste this into Terminal:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Chaitaneya/hearth/main/scripts/install.sh | bash
 ```
 
-This downloads the latest `Hearth.app` from GitHub Releases into `/Applications` (or `~/Applications`)
-and opens it. It's a short script; [read it first](scripts/install.sh) if you like. Hearth isn't
-notarized by Apple (it's a free, independent project), and installing with `curl` avoids the
-"can't verify the developer" prompt you'd get from a browser download.
+It downloads the latest release into your Applications folder and opens it. The script is short, so you can
+[read it first](scripts/install.sh).
 
-### Downloading it in a browser instead
+<details>
+<summary><b>Prefer to download it in a browser?</b></summary>
 
-Grab `Hearth.zip` from the [latest release](https://github.com/Chaitaneya/hearth/releases/latest),
-unzip it and move `Hearth.app` to Applications. The first time you open it, macOS will warn that it
-can't verify the developer. Open **System Settings → Privacy & Security**, scroll down, and click
-**Open Anyway** next to the Hearth message. You only need to do this once.
+Get `Hearth.zip` from the [latest release](https://github.com/Chaitaneya/hearth/releases/latest), unzip it, and move
+`Hearth.app` to Applications. Apple hasn't notarized Hearth, so macOS warns you the first time you open it. Go to
+**System Settings → Privacy & Security**, scroll down, and click **Open Anyway**. You only do this once.
 
-### Building from source
+</details>
 
-Needs Swift 5.9+ (Xcode or just the Command Line Tools).
+<details>
+<summary><b>Where are the settings, and how do I turn it off?</b></summary>
+
+Hearth has no Dock icon. Click the **fireplace in the menu bar** at the top right of your screen.
+
+- **Send Santa Now** drops a gift without putting your Mac to sleep.
+- **Secret Santa** connects your Mac to your circle and opens your missions and notes.
+- **Snow** has four modes: Always, Now and Then, Stopped and Off.
+- **Cat** changes her coat, and **Size** makes everything smaller.
+- **Turn Off for Today** hides Hearth until tomorrow. **Quit Hearth** closes it.
+
+To remove it, quit Hearth and delete `Hearth.app`.
+
+</details>
+
+## What's live, and what isn't
+
+| | |
+| --- | --- |
+| ✅ **Secret Santa circles** | Live on the website and in the Mac app: wishes, the draw, late joiners, notes and the reveal |
+| ✅ **The Mac app** | Version 1.7: fireplace, tree, cat, snow, snowmen, decorations and gifts |
+| 🧪 **Gifts from strangers** | Samples for now. Most gifts Santa drops while you sleep carry a wish from one of 10 made-up people, and those cards say "Sample postcard" |
+| 🔜 **The Big Fire** | Not built yet. It will be one public pool where strangers swap wishes, and will replace the sample cards |
+
+<p align="center">
+  <img src="docs/card-sender.png" width="460" alt="A sample gift card styled as a postcard, with a wish, a first name and a city">
+</p>
+
+## Privacy
+
+- Only your Secret Santa sees your wish, your likes and dislikes, and any links you add.
+- The organizer sees who joined and whether each person has written a wish. They can't read it.
+- Your email address stays hidden from everyone in your circle.
+- Hearth stores what it needs to run the exchange, and I delete all of it on 15 January 2027.
+- As with any hosted service, whoever runs the database could open it. The [privacy page](https://santa.hearth-christmas.workers.dev/privacy)
+  covers this in plain words.
+
+## How it's built
+
+| Part | Made with |
+| --- | --- |
+| **Mac app** (`Sources/Hearth`) | Swift, AppKit and Core Animation, with no third-party packages |
+| **Website** (`web/src`) | TypeScript and Vite, with a three.js pixel world on the home page |
+| **API** (`web/worker`) | One Cloudflare Worker, which also draws names and reveals Santas on a 5-minute timer |
+| **Database** (`supabase`) | Postgres on Supabase, with Google sign-in |
+
+A few parts I'm proud of:
+
+- **Code draws all the Mac app's art.** The cat is a 40×40 grid, scaled up with sharp edges, so the app ships no image files.
+- **The app does almost nothing while idle.** Core Animation runs the fire, the lights and the breathing cat, so
+  Hearth's own CPU use sits near 0% until it snows.
+- **The draw happens inside one database transaction** and is checked against every rule before it's saved. The tests
+  draw names for 2,000 people with 3 gifts each, and fire off joins, exits and draws at the same moment to look for races.
+
+### Run it yourself
+
+The Mac app needs Swift 5.9 or newer, from Xcode or the Command Line Tools:
 
 ```bash
 git clone https://github.com/Chaitaneya/hearth.git
@@ -116,100 +165,26 @@ cd hearth
 open Hearth.app
 ```
 
-`build.sh` compiles a release build, generates the app icon from the pixel art, writes the
-`Info.plist`, and ad-hoc signs `Hearth.app`. Apps you build yourself open without any warning.
-
-To publish a new version, run `scripts/release.sh` and upload `dist/Hearth.zip` to a new GitHub
-Release, keeping the asset name exactly `Hearth.zip`.
-
-To use **Launch at Login**, keep `Hearth.app` in your Applications folder.
-
-### Turning it off
-
-Hearth has no Dock icon. Look for the **fireplace icon in the menu bar** (top-right of your screen):
-
-- **Hide Hearth**: tuck everything away until you choose Show again
-- **Turn Off for Today**: hide until 6 am tomorrow
-- **Quit Hearth**: close the app completely
-
-The same menu has **Send Santa Now** (see a gift drop without sleeping your Mac), **Call the Cat**,
-**Bring Everything Back Here**, **Float Above Apps**, **Calm Mode** and **Launch at Login**, plus:
-
-- **Snow**: Always, Now and Then (a 6-minute shower every 20 minutes, the default) or Off. Off hides all
-  snow and snowmen and catches no clicks. Also: dress the snowman, see your next decoration, clear the snow.
-- **Cat**: pick her coat (Ginger, Midnight, Smoke, Snow) and see her mood.
-- **Size**: Small or Medium for everything.
-
-## Performance
-
-Hearth is built to be invisible to your battery and frame rate:
-
-- **No per-frame app code while idle.** Every ambient animation (fire, lights, breathing, blinking,
-  tail swish, zzz) is a Core Animation animation that runs in the system render server. Hearth's own
-  CPU sits at about **0%**.
-- **Pixel art is tiny.** Sprites are drawn on small grids (the cat is 40×40 pixels) and scaled up with
-  nearest-neighbour filtering, so textures take kilobytes, not megabytes. Memory is about **22–25 MB**.
-- **Low frame rates by design.** The fire is a 12-frame flipbook at 10 fps, and every ambient
-  animation requests 15–24 fps, so the window server isn't redrawing these windows at 120 Hz.
-  Measured with the Mac idle: **WindowServer ~0.5% total** with Hearth running.
-- **Big effects only exist while you play.** The tall flames, escaping sparks and snow are created
-  on click and removed when things calm down.
-- **Click-through is event-driven.** Whether a window catches the mouse is decided per mouse-move
-  event (no polling), and animations pause when the display sleeps or the windows are covered.
-- **Snow is light.** Flakes are 64 tiny layers moved only when they cross a pixel, at 12 fps: Hearth's
-  CPU stays around 1% and the window server about 2–5% while it snows, and nothing at all with snow Off.
-  Snow near your apps never takes their clicks.
-- **Silent.** No sound effects.
-
-## How it's built
-
-```
-Sources/Hearth/
-  Pixel.swift            tiny pixel-art engine: masks, auto 1-px outlines, edge shading, CGImage output
-  ArtCat.swift           the cat (all poses + Santa hat), drawn on a 40×40 grid
-  ArtFireplace.swift     fireplace, logs, pixel flame + flare flipbooks, soft glows
-  ArtTree.swift          tree, baubles, lights, star, and the gift box generator
-  ArtSleigh.swift        Santa, sleigh and reindeer (two gallop frames)
-  ArtCore.swift          drawing helpers, layer helpers, frame-rate caps
-  FireplaceController    fire window: flipbook, stoking/heat levels, sparks
-  TreeController         tree window: lights, jolly levels, snow, gift drop + open animations
-  CatController          cat window: walking, sitting, sleeping, petting levels, startle
-  Santa.swift            sleigh flyover + sleep/wake watcher (waits for unlock)
-  Senders.swift          the people gifts come from (local pool / demo senders)
-  QuoteCard.swift        the gift card (person card + Santa note card)
-  ShareCard.swift        the 1080×1350 share image
-  Quotes.swift           Santa's notes and letters (shuffle bag, no repeats)
-  Snow.swift             falling snow, the snowy ground, rolling/stacking snowmen, melting (+ `--snowtest`)
-  Decorations.swift      snowman decorations, the wardrobe panel, toasts
-  Sprites.swift          exports the art for the website (`--sprites`)
-  Windows.swift          click-through floating panels, mouse routing, size scaling, full-screen effects
-  AppDelegate.swift      menu bar, layout, persistence wiring
-  Store.swift            UserDefaults-backed state
-```
-
-The website and its API live in `web/` (one free Cloudflare Worker), the database in `supabase/`.
-
-Every asset is generated in code, so there are no image files to ship. To see them all:
+The website and API run on your machine with a throwaway database and fake sign-ins, so you don't need any accounts.
+You need Node and Postgres (`brew install node postgresql@17`, with Postgres on your PATH):
 
 ```bash
-swift build -c release
-.build/release/Hearth --previews ~/Desktop/hearth-previews
+cd web
+npm install
+npm run local              # the whole site on http://localhost:8790
 ```
 
-## Roadmap
+The tests need no accounts either. Run them from the top folder:
 
-- [x] **Website**: a pixel 3D world you scroll through, with Google sign-in (`web/`).
-- [x] **Backend** (Supabase + a Cloudflare Worker): locked-down tables, sign-in checks, tests.
-- [x] **Snow, snowmen, decorations, cat coats and moods, Small / Medium size.**
-- [x] **Secret Santa circles**: start one or join with a link (friends, teams, companies). The sleigh
-      draws names, missions arrive on your Mac (Connect my Mac) or on the website, and on exchange day
-      a gold gift shows who your own Santa was.
-- [x] **Notes**: your Santa writes one short note a day; it arrives the next morning as a sealed envelope,
-      postmarked from the North Pole. No replies, so the Santa stays a secret. "I have their gift" lets the organizer
-      see how many gifts are ready.
-- [ ] **The Big Fire**: anyone without a circle joins one public circle and swaps wishes with
-      strangers around the world.
+```bash
+supabase/test/run.sh       # database rules and races
+web/test/run-api.sh        # the API, end to end
+```
+
+There's more in the [web README](web/README.md), and the early thinking is in the [original plan](docs/v1-plan.md).
 
 ---
 
-<p align="center"><sub>Made with warmth. Stay cozy. 🔥🐈🎄</sub></p>
+<p align="center">
+  Made by <a href="https://github.com/Chaitaneya">Chaitanya Pareek</a>. Stay cozy. 🔥🐈🎄
+</p>

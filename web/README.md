@@ -30,7 +30,7 @@ API (all JSON, signed-in calls send `Authorization: Bearer <Supabase token>`):
 | `POST /api/connect/finish` · `GET /api/device/sync` · `POST /api/device/open` · `POST /api/device/disconnect` | the Mac app, with `Authorization: Device <key>` |
 
 Connect my Mac: the website makes an 8-character code (10 minutes) and opens `hearth://connect?code=…`; the app trades it
-for a device key kept in the Keychain and syncs on launch, wake, unlock and every 6 hours. Test the Mac side against the
+for a device key kept in a file only you can read, and syncs on launch, wake, unlock and every 6 hours. Test the Mac side against the
 local stack: `HEARTH_API=http://localhost:8790 .build/debug/Hearth --santatest <code>`.
 
 Draw day: a cron trigger (every 5 minutes, `wrangler.toml`) calls `api_draw_due`, which draws every circle whose
