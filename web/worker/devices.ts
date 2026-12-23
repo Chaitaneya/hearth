@@ -1,6 +1,7 @@
 // Connect my Mac. The website asks for a one-time code (10 minutes); Hearth on the Mac trades it for a device key
 // that lives in the Mac's Keychain. Only SHA-256 hashes of codes and keys reach the database.
 import { verifyUser } from './auth'
+import { withChristmasNote } from './christmas'
 import { circleId } from './circles'
 import { rpc } from './db'
 import type { Config } from './env'
@@ -73,7 +74,8 @@ export async function connectFinish(req: Request, cfg: Config) {
 }
 
 export async function deviceSync(req: Request, cfg: Config) {
-  return json(await rpc(cfg, 'api_device_sync', { p_token_hash: await deviceHash(req) }))
+  const sync = await rpc<Parameters<typeof withChristmasNote>[0]>(cfg, 'api_device_sync', { p_token_hash: await deviceHash(req) })
+  return json(withChristmasNote(sync, req.cf?.timezone as string | undefined))
 }
 
 export async function deviceOpen(req: Request, cfg: Config) {

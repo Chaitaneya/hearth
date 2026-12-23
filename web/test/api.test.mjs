@@ -3,6 +3,7 @@
 // Run through test/run-api.sh (it starts Postgres and sets PGHOST/PGPORT).
 import { spawn } from 'node:child_process'
 import { generateKeyPair, SignJWT } from 'jose'
+import { CHRISTMAS_NOTE, withChristmasNote } from '../worker/christmas.ts'
 import { psql, startFakeSupabase } from './fake-supabase.mjs'
 
 const MOCK_PORT = 54400
@@ -581,6 +582,41 @@ try {
     const m = s.missions.find((x) => x.circle.id === nc.id).missions[0]
     eq([m.note_today.body, m.gift_ready], ['From my Mac', true], 'synced back')
     eq((await dev('POST', '/api/device/disconnect', t4)).status, 200, 'disconnect')
+  })
+  // ───────── the Christmas note from Chaitanya ─────────
+  const notesAt = (at, zone, circles = []) => withChristmasNote({ at, circles, missions: [] }, zone).missions.flatMap((m) => m.notes)
+  await check('the Christmas note starts at 6 PM on the 24th, where the Mac is', () => {
+    for (const [zone, six] of [['Asia/Kolkata', '2026-12-24T12:30'], ['America/New_York', '2026-12-24T23:00'], ['Pacific/Auckland', '2026-12-24T05:00'],
+      ['America/Los_Angeles', '2026-12-25T02:00'], ['Pacific/Kiritimati', '2026-12-24T04:00'], ['Asia/Kathmandu', '2026-12-24T12:15'], ['UTC', '2026-12-24T18:00']]) {
+      const start = new Date(`${six}:00Z`)
+      eq(notesAt(new Date(+start - 1000).toISOString(), zone).length, 0, `${zone} a second before`)
+      eq(notesAt(start.toISOString(), zone).map((n) => n.at), [`${six}:00+00:00`], `${zone} at six`)
+      eq(notesAt('2027-01-14T12:00:00Z', zone).length, 1, `${zone} in January`)
+    }
+  })
+  await check('no zone, or a nonsense one: the circle’s time, then India’s', () => {
+    eq(notesAt('2026-12-24T22:59:00Z', undefined, [{ timezone: 'America/New_York' }]).length, 0, 'circle, before')
+    eq(notesAt('2026-12-24T23:00:00Z', undefined, [{ timezone: 'America/New_York' }]).length, 1, 'circle, at six')
+    for (const zone of [undefined, null, '', 'Mars/Olympus']) {
+      eq(notesAt('2026-12-24T12:29:00Z', zone).length, 0, `${zone}, before`)
+      eq(notesAt('2026-12-24T12:30:00Z', zone).length, 1, `${zone}, at six`)
+    }
+  })
+  await check('the Mac’s sync carries the note once it’s time, and is otherwise unchanged', async () => {
+    const c = await (await post('/api/connect/start', daniTok)).json()
+    const t5 = (await (await dev('POST', '/api/connect/finish', null, { code: c.code })).json()).token
+    const syncAt = async (at) => {           // the server's clock is the database's
+      await psql([], `do $do$ begin execute regexp_replace(pg_get_functiondef('public.api_device_sync(text)'::regprocedure), '''at'', [^)]*[)]', '''at'', to_jsonb(''${at}''::text)'); end $do$;`)
+      return (await dev('GET', '/api/device/sync', t5)).json()
+    }
+    const before = await syncAt('2026-12-24T03:00:00+00:00')        // not 6 PM anywhere yet
+    const after = await syncAt('2026-12-25T06:30:00+00:00')         // past 6 PM everywhere
+    eq([before.at, after.at], ['2026-12-24T03:00:00+00:00', '2026-12-25T06:30:00+00:00'], 'clock')
+    eq(before.missions.some((m) => m.circle.id === 'christmas-2026'), false, 'before')
+    eq([after.name, after.circles, after.missions.slice(0, -1)], [before.name, before.circles, before.missions], 'everything else')
+    const mine = after.missions.at(-1)
+    eq([mine.circle.id, mine.missions, mine.notes.length, mine.notes[0].body], ['christmas-2026', [], 1, CHRISTMAS_NOTE], 'the note')
+    eq((await dev('POST', '/api/device/disconnect', t5)).status, 200, 'disconnect')
   })
 } finally {
   worker.kill('SIGTERM')
