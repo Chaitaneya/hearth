@@ -2,6 +2,7 @@
 // it signs sign-in tokens like Supabase Auth does (ES256, served as JWKS) and forwards
 // `rpc` calls to a local Postgres that has our migrations (PGHOST/PGPORT from the caller).
 import { spawn } from 'node:child_process'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { exportJWK, generateKeyPair, SignJWT } from 'jose'
 
@@ -41,6 +42,15 @@ export async function startFakeSupabase({ port, secret }) {
       res.writeHead(200, { 'content-type': 'application/json' })
       return res.end(JSON.stringify({ keys: [jwk] }))
     }
+    // A stand-in for Llama Guard: "safe", unless the wish holds one of these words.
+    if (req.url === '/guard' && req.method === 'POST') {
+      let raw = ''
+      for await (const c of req) raw += c
+      const said = JSON.parse(raw).messages.map((x) => x.content).join('\n')
+      if (said.includes('zzdown')) { res.writeHead(500); return res.end() }
+      res.writeHead(200, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ response: said.includes('zzunsafe') ? '\n\nunsafe\nS1' : said.includes('zzhurt') ? 'unsafe\nS11' : said.includes('zzodd') ? 'maybe?' : '\n\nsafe' }))
+    }
     const m = /^\/rest\/v1\/rpc\/(api_[a-z_]+)$/.exec(req.url ?? '')
     if (m && req.method === 'POST') {
       if (req.headers.apikey !== secret || req.headers.authorization) {
@@ -65,4 +75,11 @@ export async function startFakeSupabase({ port, secret }) {
     .sign(opts.key ?? privateKey)
 
   return { issuer, token, close: () => server.close() }
+}
+
+/** wrangler.toml without the AI binding: that one always talks to a real Cloudflare account, and tests need none. */
+export function configWithoutAi(web) {
+  const file = `${web}/wrangler.test.toml`
+  writeFileSync(file, readFileSync(`${web}/wrangler.toml`, 'utf8').replace(/\[ai\]\nbinding = "AI"\n/, ''))
+  return file
 }

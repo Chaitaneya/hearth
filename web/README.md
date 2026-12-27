@@ -28,6 +28,14 @@ API (all JSON, signed-in calls send `Authorization: Bearer <Supabase token>`):
 | `GET /api/missions` · `POST /api/missions/:id/open` | your own giftee(s); mark one opened |
 | `POST /api/connect/start` · `GET /api/devices` · `POST /api/devices/:id/revoke` | Connect my Mac (website): a one-time code, your Macs, disconnect |
 | `POST /api/connect/finish` · `GET /api/device/sync` · `POST /api/device/open` · `POST /api/device/disconnect` | the Mac app, with `Authorization: Device <key>` |
+| `GET /api/fire` · `POST /api/fire` · `DELETE /api/fire` | the Big Fire: your wish and how far it has travelled, leave or change it, delete it |
+| `POST /api/fire/gifts` · `POST /api/fire/report` | the Mac app, with a random key it made up: up to 2 new wishes a day and which old ones are gone; report one |
+
+The Big Fire: a wish passes `checks.ts`, then Llama Guard on Workers AI (`guard.ts`, free allowance), before a Mac can get
+it. Unanswered checks are retried by the 5-minute timer, which also deletes everything when the season ends. To review a
+reported wish, open `hearth.bigfire_wishes` in Supabase (status `held`). To let it through, set its status to `ok` and the
+writer's `hearth.profiles.fire_held` to false. The flag `bigfire_paused` stops it all. Test the Mac side with
+`HEARTH_API=http://localhost:8790 .build/debug/Hearth --firetest "$TMPDIR/hearth-local-sessions.json"`.
 
 Connect my Mac: the website makes an 8-character code (10 minutes) and opens `hearth://connect?code=…`; the app trades it
 for a device key kept in a file only you can read, and syncs on launch, wake, unlock and every 6 hours. Test the Mac side against the

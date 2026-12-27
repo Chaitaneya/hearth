@@ -65,6 +65,32 @@ export function checkNote(text: string): void {
   checkShort(text, 'note')
 }
 
+// ───────── the Big Fire (strangers) ─────────
+// Stricter than in a circle: nothing that could lead one stranger to another.
+
+/** Spaces squashed; invisible characters that hide or flip text taken out. (Joiners stay: emoji and Hindi need them.) */
+export function tidy(text: string): string {
+  return text.normalize('NFC').replace(/[\u200B\u200E\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '').replace(/\s+/g, ' ').trim()
+}
+
+const DOMAIN = /\b[a-z0-9-]+(?:\.|\s?[([]dot[)\]]\s?|\sdot\s)(?:com|net|org|in|co|io|me|app|dev|ai|ly|gg|xyz|link|shop|store|site|live|tv|bio|info|uk|de|fr|eu)\b/i
+const APPS = 'insta(?:gram)?|ig|snap(?:chat)?|telegram|whats\\s?app|discord|tik\\s?tok|twitter|linked\\s?in|facebook|fb|youtube|onlyfans'
+const HANDLE = new RegExp(`\\b(?:${APPS}|tg|yt|x|sc)\\s*(?:id|handle)?\\s*[:=]|\\b(?:follow|dm)\\s+me\\b|\\badd\\s+me\\b(?!\\s+to\\b)|\\bme\\s+(?:on|at)\\s+(?:${APPS})\\b|\\bmy\\s+(?:${APPS})\\s+(?:is|id|handle)\\b`, 'i')
+
+export function checkStranger(text: string, field: 'wish' | 'note'): void {
+  const t = text.normalize('NFKC').replace(/[\u200C\u200D]/g, '')     // ｆｕｌｌ ｗｉｄｔｈ letters and hidden joiners don't get past
+  if (/https?:|www\.|\/\//i.test(t) || DOMAIN.test(t)) throw new HttpError(400, 'fire_has_link', { field })
+  if (/@/.test(t) || HANDLE.test(t) || /(\p{Nd}[\s()+.,-]*){7,}/u.test(t)) throw new HttpError(400, 'fire_has_contact', { field })
+  if (/\p{M}{5,}/u.test(t)) throw new HttpError(400, 'please_rephrase', { field })          // s̷t̷a̷c̷k̷e̷d̷ marks
+  checkShort(t, field)
+}
+
+/** A first name: letters, with spaces, dots, hyphens and apostrophes between them. */
+export function checkStrangerName(name: string): void {
+  if (!/^\p{L}[\p{L}\p{M}\u200C\u200D .'’-]*$/u.test(name)) throw new HttpError(400, 'fire_bad_name', { field: 'name' })
+  checkShort(name.normalize('NFKC'), 'name')
+}
+
 // ───────── wishlist links ─────────
 const AMAZON = /^(?:[a-z0-9-]+\.)*amazon\.(?:com|in|ca|de|fr|it|es|nl|se|pl|ae|sa|sg|eg|co\.uk|co\.jp|com\.au|com\.mx|com\.br|com\.tr|com\.be)$/
 const SHOPS = [

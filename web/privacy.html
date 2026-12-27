@@ -16,7 +16,8 @@
       <table>
         <tr><th scope="row">About you</th><td>Your name and email address. Nobody else ever sees your email.</td></tr>
         <tr><th scope="row">In a circle</th><td>Your wish, likes and dislikes. If you add them, a wishlist link and your LinkedIn, X or Instagram. The notes your Secret Santa writes to you.</td></tr>
-        <tr><th scope="row">Your Mac</th><td>A random key for each Mac you connect, so Hearth can bring your gifts. Hearth stores only a scrambled copy of it.</td></tr>
+        <tr><th scope="row">By the Big Fire</th><td>If you leave a wish: the name you type, your city or country, the wish and your note. Hearth asks for your birth year to check you’re 16 or over, and doesn’t keep it.</td></tr>
+        <tr><th scope="row">Your Mac</th><td>A random key for each Mac you connect, so Hearth can bring your gifts. Hearth stores only a scrambled copy of it. From version 1.8, every Mac also makes up a random key to fetch strangers’ wishes, connected or not. It has no name on it, and Hearth uses it to keep count of which wishes that Mac has had.</td></tr>
       </table>
 
       <h2>Who sees what</h2>
@@ -25,16 +26,18 @@
         <li><strong>Nobody</strong> can see who is gifting whom: other members can’t, and the organizer can’t.</li>
         <li><strong>The organizer</strong> sees who joined and whether each person has written a wish, plus counts of opened missions and ready gifts. Never your wish, your notes or your links.</li>
         <li><strong>On exchange day</strong>, you find out who your own Santa was. In circles set to “only if both say yes”, that happens only when you both said yes.</li>
+        <li><strong>Strangers</strong> see your Big Fire wish: that name, place, wish and note. Never your email, your last name or your links. They can save a picture of the card, and Hearth can’t take a saved picture back.</li>
         <li><strong>One limit:</strong> whoever runs Hearth’s database could open it. The maker doesn’t, and Hearth deletes it all on 15 January.</li>
       </ul>
 
       <h2>What Hearth checks</h2>
       <p>Before anyone else sees a wish or a note, Hearth checks it against a list of rude words and blocks links, phone numbers and email addresses in it. If a note from your Santa upsets you, report it: Hearth hides it straight away and keeps it for review.</p>
+      <p>Strangers read Big Fire wishes, so those get a second check: an AI model on Cloudflare (Llama Guard) reads the name, wish and note. A wish it can’t check waits, and nobody sees it until then. If somebody reports a wish, it’s hidden from everybody until a person has looked at it.</p>
 
       <h2>Who else handles your data</h2>
       <ul>
         <li><strong>Supabase</strong> stores the data and runs sign-in.</li>
-        <li><strong>Cloudflare</strong> serves this website and runs its server.</li>
+        <li><strong>Cloudflare</strong> serves this website, runs its server and runs the AI check on Big Fire wishes. It doesn’t keep what the AI reads.</li>
         <li><strong>Google</strong> handles “Continue with Google”. Hearth gets your name and email address from it, and nothing else.</li>
       </ul>
 
@@ -42,6 +45,7 @@
       <ul>
         <li>Hearth deletes everything on <strong>15 January 2027</strong>.</li>
         <li>An organizer can delete their circle at any time, and you can leave a circle until its exchange.</li>
+        <li>You can <a href="/fire">delete your Big Fire wish</a> at any time. It leaves other people’s Macs the next time they check in, usually within a few hours of being awake.</li>
         <li>Want your account gone sooner? Message the maker on LinkedIn (the link is at the bottom of this page).</li>
       </ul>
 

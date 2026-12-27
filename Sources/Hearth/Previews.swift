@@ -86,13 +86,18 @@ enum Previews {
         let note = Quotes.note(for: g1)
         save(ShareCard.render(note: note, gift: g1), "share-common.png")
         save(ShareCard.render(note: Quotes.note(for: g3), gift: g3), "share-letter.png")
-        let g5 = Gift(seed: 77, rarity: .common, arrived: Date(), slot: 4, sleptSeconds: 0, sender: GiftPool.demo[3])
-        let g6 = Gift(seed: 78, rarity: .rare, arrived: Date(), slot: 4, sleptSeconds: 0, sender: GiftPool.demo[0])
+        let g5 = Gift(seed: 77, rarity: .common, arrived: Date(), slot: 4, sleptSeconds: 0, sender: SamplePeople.all[3])
+        let g6 = Gift(seed: 78, rarity: .rare, arrived: Date(), slot: 4, sleptSeconds: 0, sender: SamplePeople.all[0])
         let circleFriend = Sender(name: "Riya", city: "Mumbai", x: "riya_demo", instagram: "riya.demo",
                                   wish: "a cozy movie night with all of us", note: "guess who 👀", demo: true, circle: "Design Team")
         let g7 = Gift(seed: 79, rarity: .common, arrived: Date(), slot: 4, sleptSeconds: 0, sender: circleFriend)
         save(ShareCard.render(note: Quotes.note(for: g5), gift: g5), "share-sender.png")
-        for (g, name) in [(g1, "card-common.png"), (g2, "card-rare.png"), (g3, "card-letter.png"), (g5, "card-sender.png"), (g6, "card-sender-rare.png"), (g7, "card-circle.png")] {
+        let g8 = Gift(seed: 80, rarity: .common, arrived: Date(), slot: 4, sleptSeconds: 0,
+                      sender: Sender(id: "x", name: "Lucas", city: "São Paulo", wish: "to learn the piano before I turn 30", note: "Hope your fire stays warm tonight."))
+        let g9 = Gift(seed: 81, rarity: .rare, arrived: Date(), slot: 4, sleptSeconds: 0,
+                      sender: Sender(id: "x", name: "Maria-Magdalena Ann", city: "St. Vincent & Grenadines", wish: String(repeating: "a long slow wish that ", count: 7).prefix(140).description,
+                                     note: String(repeating: "and a long note ", count: 7).prefix(100).description))
+        for (g, name) in [(g8, "card-fire.png"), (g9, "card-fire-long.png"), (g1, "card-common.png"), (g2, "card-rare.png"), (g3, "card-letter.png"), (g5, "card-sender.png"), (g6, "card-sender-rare.png"), (g7, "card-circle.png")] {
             let n = Quotes.note(for: g)
             let v: NSView = n.sender.map { SenderCardView(note: n, gift: g, sender: $0) } ?? CardView(note: n, gift: g)
             let host = Art.image(CGSize(width: v.bounds.width + 40, height: v.bounds.height + 40)) { ctx in

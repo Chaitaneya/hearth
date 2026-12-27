@@ -334,7 +334,7 @@ final class SecretSanta {
 
     // MARK: talking to the server
 
-    private func request(_ method: String, _ path: String, body: [String: Any]? = nil, device: Bool = false) async throws -> Data {
+    func request(_ method: String, _ path: String, body: [String: Any]? = nil, device: Bool = false) async throws -> Data {
         var r = URLRequest(url: SecretSanta.base.appendingPathComponent(path))
         r.httpMethod = method
         r.timeoutInterval = 20

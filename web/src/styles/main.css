@@ -313,6 +313,7 @@ main {
 .btn--link:hover { color: var(--hat-deep); filter: none; }
 
 .field { display: block; margin: 14px 0 6px; }
+.field[hidden] { display: none; }
 .field__label { display: block; margin-bottom: 6px; font: 600 13px/1.2 var(--ui); color: var(--muted); letter-spacing: 0.02em; }
 /* notebook line: people's own words are set in Newsreader */
 .input {
@@ -683,11 +684,13 @@ body[data-ch='2'] .display, body[data-ch='3'] .display { color: #ffe3b0; text-sh
 .person__wish--yes { color: #1f5a33; font-weight: 600; }
 
 .bubble .row .btn { margin: var(--b); }
+.row--after { margin-top: 12px; }
 
 /* ───────── /mission ───────── */
 
 .mission--page { width: auto; margin: 10px var(--b) 14px; }
 .mission--page .mission__name { font-size: clamp(40px, 12vw, 64px); overflow-wrap: anywhere; }
+.mission__note { margin: 0 0 10px; font: italic 400 16px/1.35 var(--wish); color: var(--muted); }
 .mission__links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 12px 0 0 !important; font: 400 19px/1.2 var(--pixel); }
 .mission--pop { animation: pop 0.5s steps(5); }
 @keyframes pop { from { transform: scale(0.6) rotate(-4deg); opacity: 0; } to { transform: none; opacity: 1; } }

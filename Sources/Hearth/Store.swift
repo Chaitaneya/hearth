@@ -9,7 +9,7 @@ struct Gift: Codable, Identifiable, Equatable {
     var arrived: Date
     var slot: Int
     var sleptSeconds: Double
-    /// The real person this gift is from (nil = a note from Santa himself).
+    /// Who this gift is from (nil = a note from Santa himself).
     var sender: Sender? = nil
     /// A Secret Santa mission brought by the sleigh (opens the mission card instead of a note).
     var mission: MissionRef? = nil
@@ -69,6 +69,11 @@ final class Store {
     var santaCache: Data? { get { d.data(forKey: "santaCache") } set { d.set(newValue, forKey: "santaCache") } }
     var santaName: String? { get { d.string(forKey: "santaName") } set { d.set(newValue, forKey: "santaName") } }
     var deliveredMissions: [String] { get { d.stringArray(forKey: "deliveredMissions") ?? [] } set { d.set(newValue, forKey: "deliveredMissions") } }
+    /// The Big Fire: strangers' wishes on or off, the ones waiting for the sleigh, ids that are gone, reports not yet sent.
+    var strangers: Bool { get { flag("strangers", default: true) } set { d.set(newValue, forKey: "strangers") } }
+    var fireWaiting: Data? { get { d.data(forKey: "fireWaiting") } set { d.set(newValue, forKey: "fireWaiting") } }
+    var fireGone: [String] { get { d.stringArray(forKey: "fireGone") ?? [] } set { d.set(newValue, forKey: "fireGone") } }
+    var fireReports: [String] { get { d.stringArray(forKey: "fireReports") ?? [] } set { d.set(newValue, forKey: "fireReports") } }
     var snowHintShown: Bool { get { flag("snowHintShown", default: false) } set { d.set(newValue, forKey: "snowHintShown") } }
     var stackHintShown: Bool { get { flag("stackHintShown", default: false) } set { d.set(newValue, forKey: "stackHintShown") } }
     /// The cat's coat: ginger (default), midnight, smoke or snow.

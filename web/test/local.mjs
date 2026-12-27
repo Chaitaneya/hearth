@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { psql, startFakeSupabase } from './fake-supabase.mjs'
+import { configWithoutAi, psql, startFakeSupabase } from './fake-supabase.mjs'
 
 const SECRET = 'sb_secret_local_only'
 const fake = await startFakeSupabase({ port: 54410, secret: SECRET })
@@ -37,8 +37,8 @@ console.log(`SESSIONS ${JSON.stringify(sessions)}`)
 // …and in a temp file, for scripts that drive the local stack (local test sign-ins for this fake server only)
 writeFileSync(join(tmpdir(), 'hearth-local-sessions.json'), JSON.stringify(sessions))
 
-const worker = spawn('npx', ['wrangler', 'dev', '--port', '8790',
-  '--var', `SUPABASE_URL:http://127.0.0.1:54410`, '--var', `SUPABASE_SECRET_KEY:${SECRET}`,
+const worker = spawn('npx', ['wrangler', 'dev', '--config', configWithoutAi('.'), '--port', '8790',
+  '--var', `SUPABASE_URL:http://127.0.0.1:54410`, '--var', `SUPABASE_SECRET_KEY:${SECRET}`, '--var', `GUARD_URL:http://127.0.0.1:54410/guard`,
   '--show-interactive-dev-session=false'], {
   env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' },
   stdio: ['ignore', 'inherit', 'inherit'],

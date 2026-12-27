@@ -38,6 +38,13 @@ final class QuoteCard {
         view.onClose = { [weak self] in self?.dismiss() }
         view.onCopy = { [weak self] in self?.copyCard() }
         view.onSave = { [weak self] in self?.saveCard() }
+        (view as? SenderCardView)?.onReport = { [weak self] id in
+            guard let self else { return }
+            BigFire.shared.report(id)
+            let frame = self.panel.frame, level = self.panel.level
+            self.dismiss()
+            Toast.show("Reported. The fire won’t carry that wish to anybody else.", icon: nil, near: frame, level: level)
+        }
         copyButton = view.copyButton
     }
 
@@ -426,6 +433,8 @@ final class CardView: NSView, GiftCardContent {
 /// cancelled with a postmark that names their city, and their name on the address lines (handles too, for people in
 /// your circle; strangers stay anonymous).
 final class SenderCardView: NSView, GiftCardContent {
+    var onReport: ((String) -> Void)?
+    private var reportButton: NSButton?
     var onClose: (() -> Void)?
     var onCopy: (() -> Void)?
     var onSave: (() -> Void)?
@@ -503,17 +512,17 @@ final class SenderCardView: NSView, GiftCardContent {
         addLabel(NSAttributedString(string: "FROM", attributes: [
             .font: NSFont.systemFont(ofSize: 8.5, weight: .bold), .kern: 1.4, .foregroundColor: muted,
         ]), CGRect(x: rightX, y: addressTop + 2, width: 60, height: 12))
-        addLabel(NSAttributedString(string: p.name, attributes: [.font: QuoteCard.serif(18, weight: .semibold), .foregroundColor: ink]),
+        addLabel(SenderCardView.fit(p.name, rightW, 18, 11, ink) { QuoteCard.serif($0, weight: .semibold) },
                  CGRect(x: rightX, y: addressTop - lineH + 3, width: rightW, height: 22))
         if let city {
-            addLabel(NSAttributedString(string: city, attributes: [.font: QuoteCard.serif(15, italic: true), .foregroundColor: brown]),
+            addLabel(SenderCardView.fit(city, rightW, 15, 10, brown) { QuoteCard.serif($0, italic: true) },
                      CGRect(x: rightX, y: addressTop - 2 * lineH + 4, width: rightW, height: 20))
         }
         var hy = addressTop - CGFloat(lines) * lineH - 20
         for (title, action) in handles {
             let b = cardLink(title, target: self, action: action, color: brown)
             b.frame.origin = P(rightX - 4, hy)
-            b.toolTip = p.demo ? "Demo sender: real people's handles arrive once Hearth's backend is live" : "Say hi"
+            b.toolTip = p.demo ? "A made-up person, for sample pictures" : "Say hi"
             if p.demo { b.isEnabled = false; b.alphaValue = 0.5 }
             addSubview(b)
             hy -= 20
@@ -526,20 +535,36 @@ final class SenderCardView: NSView, GiftCardContent {
         let save = cardLink("Save image", target: self, action: #selector(saveTapped), color: brown)
         save.frame.origin = P(copyButton.frame.maxX + 8, 10)
         addSubview(save)
+        if p.id != nil, p.circle == nil {
+            let r = cardLink("Report", target: self, action: #selector(reportTapped), color: muted)
+            r.frame.origin = P(save.frame.maxX + 8, 10)
+            r.toolTip = "Take this wish away from everybody until a person has looked at it"
+            addSubview(r)
+            reportButton = r
+        }
         let tag = p.demo ? "Sample postcard" : "Gift #\(max(1, Store.shared.openedCount))"
+        let toTheRight = NSMutableParagraphStyle(); toTheRight.alignment = .right
         let stat = NSTextField(labelWithAttributedString: NSAttributedString(string: tag, attributes: [
-            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: muted.a(0.85),
+            .font: NSFont.systemFont(ofSize: 11), .foregroundColor: muted.a(0.85), .paragraphStyle: toTheRight,
         ]))
-        stat.alignment = .right
-        stat.frame = CGRect(x: W - pad - 140, y: 15, width: 140, height: 15)
+        stat.frame = CGRect(x: W - pad - 140, y: 11, width: 140, height: 15)
         addSubview(stat)
     }
     required init?(coder: NSCoder) { fatalError() }
+
+    /// One line that always fits: a long name or place is written smaller, and only then cut with "…".
+    private static func fit(_ text: String, _ width: CGFloat, _ size: CGFloat, _ least: CGFloat, _ color: NSColor, font: (CGFloat) -> NSFont) -> NSAttributedString {
+        let para = NSMutableParagraphStyle(); para.lineBreakMode = .byTruncatingTail
+        var s = size
+        while s > least && ceil((text as NSString).size(withAttributes: [.font: font(s)]).width) + 6 > width { s -= 0.5 }
+        return NSAttributedString(string: text, attributes: [.font: font(s), .foregroundColor: color, .paragraphStyle: para])
+    }
 
     private func addLabel(_ a: NSAttributedString, _ r: CGRect) {
         let l = NSTextField(labelWithAttributedString: a)
         l.frame = r
         l.lineBreakMode = .byTruncatingTail
+        l.maximumNumberOfLines = 1
         addSubview(l)
     }
 
@@ -554,6 +579,16 @@ final class SenderCardView: NSView, GiftCardContent {
     @objc private func closeTapped() { onClose?() }
     @objc private func copyTapped() { onCopy?() }
     @objc private func saveTapped() { onSave?() }
+    /// Asks once, on the button itself.
+    @objc private func reportTapped() {
+        guard let id = sender.id, let b = reportButton else { return }
+        if b.tag == 1 { return onReport?(id) ?? () }
+        b.tag = 1
+        b.attributedTitle = NSAttributedString(string: "Yes, report it", attributes: [
+            .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor(hex: 0xa8362c), .underlineStyle: NSUnderlineStyle.single.rawValue,
+        ])
+        b.sizeToFit()
+    }
     @objc private func openX() { if !sender.demo, let u = sender.xURL { NSWorkspace.shared.open(u) } }
     @objc private func openIG() { if !sender.demo, let u = sender.instagramURL { NSWorkspace.shared.open(u) } }
 

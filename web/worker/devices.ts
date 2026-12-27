@@ -9,9 +9,9 @@ import { HttpError, json, readJson } from './http'
 
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'          // Crockford base32: no I, L, O, U
 const CODE = /^[0-9A-HJKMNP-TV-Z]{8}$/
-const TOKEN = /^[A-Za-z0-9_-]{43}$/
+export const TOKEN = /^[A-Za-z0-9_-]{43}$/
 
-async function sha256hex(s: string): Promise<string> {
+export async function sha256hex(s: string): Promise<string> {
   const d = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))
   return [...d].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
@@ -29,7 +29,8 @@ export function normalizeCode(raw: unknown): string | null {
   const c = raw.toUpperCase().replace(/[\s-]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1')
   return CODE.test(c) ? c : null
 }
-async function visitor(req: Request, cfg: Config): Promise<string | null> {
+/** Who's asking, for rate limits: a hash of the address, never the address. */
+export async function visitor(req: Request, cfg: Config): Promise<string | null> {
   const ip = req.headers.get('cf-connecting-ip')
   return ip ? (await sha256hex(`${cfg.secretKey.slice(-12)}:${ip}`)).slice(0, 16) : null
 }

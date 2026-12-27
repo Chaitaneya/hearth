@@ -1,14 +1,16 @@
 import AppKit
 
-/// A real person who joined Hearth: what they wished for and where to say hi.
+/// Who a gift is from: a stranger by the Big Fire (first name, place, wish), or someone in your circle.
 struct Sender: Codable, Equatable {
+    /// A Big Fire wish's id, for reporting it, and for taking it away when it's gone.
+    var id: String? = nil
     var name: String
     var city: String?
     var x: String?          // X / Twitter handle, without "@"
     var instagram: String?  // Instagram handle, without "@"
     var wish: String
     var note: String?
-    /// Built-in sample people (before the backend exists). Their links are disabled.
+    /// A made-up person, for sample pictures. (Until 1.7, gifts under the tree came from these.)
     var demo: Bool = false
     /// The circle this gift came from. Handles are only ever shown for circle gifts;
     /// strangers in The Big Fire stay anonymous (first name, place, wish).
@@ -31,16 +33,9 @@ struct Sender: Codable, Equatable {
     }
 }
 
-/// Where gifts come from. Today: a local file (written by the future backend
-/// sync) or, if that doesn't exist yet, a small set of clearly-marked demo people.
-@MainActor
-enum GiftPool {
-    static var poolFile: URL {
-        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Hearth/pool.json")
-    }
-
-    static let demo: [Sender] = [
+/// Made-up people, for the sample pictures `--previews` draws. Real wishes come from the Big Fire.
+enum SamplePeople {
+    static let all: [Sender] = [
         Sender(name: "Aarav", city: "Pune", wish: "that my grandmother's garden blooms again this spring",
                note: "Hope your fire stays warm tonight.", demo: true),
         Sender(name: "Lena", city: "Berlin", wish: "to finally finish the novel I started in 2019",
@@ -58,24 +53,4 @@ enum GiftPool {
                note: "You're not alone by the fire.", demo: true),
         Sender(name: "Ethan", city: "Dublin", wish: "to ship my first app before New Year", demo: true),
     ]
-
-    static func people() -> [Sender] {
-        if let data = try? Data(contentsOf: poolFile),
-           let real = try? JSONDecoder().decode([Sender].self, from: data), !real.isEmpty {
-            // Defence in depth: strangers never carry handles, even if the file says otherwise.
-            return real.map { var p = $0; if p.circle == nil { p.x = nil; p.instagram = nil }; return p }
-        }
-        return demo
-    }
-
-    /// Next person, without repeats until everyone has been seen once.
-    static func next() -> Sender {
-        let all = people()
-        let d = UserDefaults.standard
-        var bag = d.array(forKey: "senderBag") as? [Int] ?? []
-        if bag.isEmpty || bag.contains(where: { $0 >= all.count }) { bag = Array(0..<all.count).shuffled() }
-        let i = bag.removeLast()
-        d.set(bag, forKey: "senderBag")
-        return all[i]
-    }
 }

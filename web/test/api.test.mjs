@@ -2,12 +2,16 @@
 // Supabase Auth does and forwards `rpc` calls to a real local Postgres with our migrations applied.
 // Run through test/run-api.sh (it starts Postgres and sets PGHOST/PGPORT).
 import { spawn } from 'node:child_process'
+import { createServer } from 'node:net'
 import { generateKeyPair, SignJWT } from 'jose'
 import { CHRISTMAS_NOTE, withChristmasNote } from '../worker/christmas.ts'
-import { psql, startFakeSupabase } from './fake-supabase.mjs'
+import { configWithoutAi, psql, startFakeSupabase } from './fake-supabase.mjs'
 
 const MOCK_PORT = 54400
-const WORKER_PORT = 8799
+// Any free port: a fixed one might belong to another project's server, and the tests would talk to that instead.
+const WORKER_PORT = await new Promise((done) => {
+  const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)) })
+})
 const SECRET = 'sb_secret_test_only'
 const API = `http://127.0.0.1:${WORKER_PORT}`
 
@@ -15,8 +19,8 @@ const fake = await startFakeSupabase({ port: MOCK_PORT, secret: SECRET })
 const ISSUER = fake.issuer
 
 // ── the Worker ──
-const worker = spawn('npx', ['wrangler', 'dev', '--port', String(WORKER_PORT), '--ip', '127.0.0.1',
-  '--var', `SUPABASE_URL:http://127.0.0.1:${MOCK_PORT}`, '--var', `SUPABASE_SECRET_KEY:${SECRET}`,
+const worker = spawn('npx', ['wrangler', 'dev', '--config', configWithoutAi('.'), '--port', String(WORKER_PORT), '--ip', '127.0.0.1',
+  '--var', `SUPABASE_URL:http://127.0.0.1:${MOCK_PORT}`, '--var', `SUPABASE_SECRET_KEY:${SECRET}`, '--var', `GUARD_URL:http://127.0.0.1:${MOCK_PORT}/guard`,
   '--show-interactive-dev-session=false', '--test-scheduled'], {
   env: { ...process.env, WRANGLER_SEND_METRICS: 'false', CI: '1' },
   stdio: ['ignore', 'pipe', 'pipe'],
@@ -617,6 +621,130 @@ try {
     const mine = after.missions.at(-1)
     eq([mine.circle.id, mine.missions, mine.notes.length, mine.notes[0].body], ['christmas-2026', [], 1, CHRISTMAS_NOTE], 'the note')
     eq((await dev('POST', '/api/device/disconnect', t5)).status, 200, 'disconnect')
+  })
+  // ───────── the Big Fire ─────────
+  const wisher = async (n) => {
+    const sub = `00000000-0000-0000-0000-000000f1${String(n).padStart(4, '0')}`
+    await psql([], `insert into auth.users values ('${sub}', 'wisher${n}@example.com') on conflict do nothing;`)
+    const t = await token({ email: `wisher${n}@example.com`, user_metadata: { full_name: `Wisher ${n}` } }, { sub })
+    await get('/api/me', t)
+    return t
+  }
+  const macKey = () => Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString('base64url')
+  const W = { name: 'Meera', country: 'IN', city: 'Pune', wish: 'one slow Sunday with my sister', note: 'Stay warm.', born: 1998, consent: true }
+  const gifts = async (key, have = [], auth = null) => {
+    const r = await fetch(`${API}/api/fire/gifts`, { method: 'POST', headers: { 'content-type': 'application/json', ...(auth ? { authorization: `Device ${auth}` } : {}) }, body: JSON.stringify({ key, have }) })
+    eq(r.status, 200, 'gifts'); return r.json()
+  }
+  const w1 = await wisher(1), w2 = await wisher(2), w3 = await wisher(3), w4 = await wisher(4)
+
+  await check('leaving a wish needs sign-in, an age, a place and a yes', async () => {
+    await expectErr(await post('/api/fire', null, W), 401, 'signed_out')
+    await expectErr(await get('/api/fire'), 401, 'signed_out')
+    await expectErr(await post('/api/fire', w1, { ...W, born: 2011 }), 400, 'fire_too_young')
+    for (const born of [undefined, '1998', 1.5, 1200]) await expectErr(await post('/api/fire', w1, { ...W, born }), 400, 'fire_born_required')
+    await expectErr(await post('/api/fire', w1, { ...W, consent: 'yes' }), 400, 'fire_consent_required')
+    for (const p of [{ country: 'XX' }, { country: undefined }, { city: 'Smallville' }, { country: 'US' }, { city: 5 }]) await expectErr(await post('/api/fire', w1, { ...W, ...p }), 400, 'fire_place_required')
+    await expectErr(await post('/api/fire', w1, { ...W, name: ' ' }), 400, 'fire_name_required')
+    await expectErr(await post('/api/fire', w1, { ...W, wish: '\u200b \u202e' }), 400, 'fire_wish_required')
+    eq((await expectErr(await post('/api/fire', w1, { ...W, wish: 'x'.repeat(141) }), 400, 'too_long')).max, 140, 'max')
+    eq((await expectErr(await post('/api/fire', w1, { ...W, note: 'x'.repeat(101) }), 400, 'too_long')).field, 'note', 'field')
+    eq((await (await get('/api/fire', w1)).json()).wish, null, 'nothing kept')
+  })
+  await check('nothing that leads one stranger to another gets through', async () => {
+    const bad = {
+      fire_has_link: ['see https://x.y', 'www.me', 'mysite.com please', 'mysite dot com', 'mysite (dot) in', 'ｍｙｓｉｔｅ.ｃｏｍ', 'hi//there', 'my\u200bsite.com'],
+      fire_has_contact: ['write to @meera', 'me@home', 'ig: meera', 'insta - x, insta: meera', 'follow me', 'DM me!', 'add me', 'find me on telegram', 'my insta is meera', '98765 43210', '+91 (987) 654-321', '९८७६५४३२१०', '98\u200d76543210'],
+      please_rephrase: ['f u c k it', 'a sh1t year', 'x\u0335\u0336\u0337\u0338\u0335\u0336'],
+    }
+    for (const [code, list] of Object.entries(bad)) for (const text of list) {
+      const a = await post('/api/fire', w1, { ...W, wish: text }); const b = await a.json()
+      eq([text, a.status, b.error, b.field], [text, 400, code, 'wish'], 'wish')
+      const c = await post('/api/fire', w1, { ...W, note: text }); eq([text, (await c.json()).error], [text, code], 'note')
+    }
+    for (const name of ['Meera99', '@meera', 'M', 'x.com/me', '😀', '-Meera', 'fuck']) {
+      const r = await post('/api/fire', w4, { ...W, name }); if (name === 'M') { eq(r.status, 200, name); continue }
+      eq([name, r.status], [name, 400], 'name')
+    }
+    eq((await send('DELETE', '/api/fire', w4)).status, 200, 'tidy up')
+  })
+  await check('ordinary wishes do', async () => {
+    const good = ['I want to rest. In 2027, more of that.', 'a home. Me and my dog.', 'for Mum to add me to the family recipe book', 'snow in Scunthorpe ❄️ 👨‍👩‍👧', 'मेरी दादी की सेहत', 'to run 10 km by 2027', 'my insta to feel less important']
+    const r = []
+    for (const wish of good) r.push([wish, (await (await post('/api/fire', w4, { ...W, name: 'Zoë-Ann O’Neil', wish })).json()).wish?.wish])
+    eq(r, good.map((g) => [g, g]), 'kept as written')
+    eq((await send('DELETE', '/api/fire', w4)).status, 200, 'tidy up')
+  })
+  let mine
+  await check('a safe wish goes out at once, and only the city shows', async () => {
+    const r = await post('/api/fire', w1, W); eq(r.status, 200, 'status')
+    mine = (await r.json()).wish
+    eq([mine.name, mine.place, mine.wish, mine.note, mine.status, mine.reached], ['Meera', 'Pune', W.wish, 'Stay warm.', 'ok', 0], 'wish')
+    const c = (await (await post('/api/fire', w2, { ...W, name: 'Tom', country: 'IE', city: '', wish: 'a good book', note: '' })).json()).wish
+    eq([c.place, c.note, c.status], ['Ireland', null, 'ok'], 'country')
+    const kept = await psql([], `select w::text from hearth.bigfire_wishes w;`)
+    if (/1998/.test(kept.out)) throw new Error('the birth year was kept')
+  })
+  await check('the AI says no: held, with a reason, and nobody gets it', async () => {
+    const no = (await (await post('/api/fire', w3, { ...W, wish: 'zzunsafe thing' })).json()).wish
+    eq([no.status, no.held_why, no.held_code], ['held', 'check', 'S1'], 'held')
+    const sad = (await (await post('/api/fire', w3, { ...W, wish: 'zzhurt thing' })).json()).wish
+    eq(sad.held_code, 'S11', 'hurt')
+  })
+  const M1 = macKey(), M2 = macKey()
+  await check('no answer from the AI, or an odd one: the wish waits, and the 5-minute job asks again', async () => {
+    for (const w of ['zzodd thing', 'zzdown thing']) eq((await (await post('/api/fire', w3, { ...W, wish: w })).json()).wish.status, 'pending', w)
+    const all = (await gifts(M1)).wishes.map((w) => w.wish).sort()
+    eq(all, ['a good book', W.wish].sort(), 'only the two that passed')
+    const job = async () => { await psql([], `update hearth.bigfire_wishes set tried_at = now() - interval '10 minutes';`); eq((await fetch(`${API}/cdn-cgi/handler/scheduled`)).status, 200, 'job'); await new Promise((r) => setTimeout(r, 1500)) }
+    await job(); eq((await (await get('/api/fire', w3)).json()).wish.status, 'pending', 'still down')
+    await psql([], `update hearth.bigfire_wishes set wish = 'a tidy desk' where status = 'pending';`)
+    await job(); eq((await (await get('/api/fire', w3)).json()).wish.status, 'ok', 'back up')
+  })
+  await check('a Mac gets five plain things per wish, two wishes a day, and keeps count', async () => {
+    eq((await gifts(M1)).wishes, [], 'no third today')
+    const got = (await gifts(M2)).wishes
+    eq([got.length, Object.keys(got[0]).sort()], [2, ['id', 'name', 'note', 'place', 'wish']], 'shape')
+    eq(got.some((w) => w.wish === 'a tidy desk'), true, 'least travelled first')
+    eq((await (await get('/api/fire', w1)).json()).wish.reached >= 1, true, 'reached')
+    for (const key of [undefined, 'short', 'x'.repeat(44), 5]) await expectErr(await post('/api/fire/gifts', null, { key }), 400, 'bad_key')
+  })
+  await check('a connected Mac never brings its owner their own wish', async () => {
+    const c = await (await post('/api/connect/start', w1)).json()
+    const t = (await (await dev('POST', '/api/connect/finish', null, { code: c.code })).json()).token
+    const got = (await gifts(macKey(), [], t)).wishes
+    eq([got.length, got.some((w) => w.id === mine.id)], [2, false], 'somebody else’s')
+    eq((await gifts(macKey(), [], 'nonsense')).wishes.length, 2, 'a bad key is just a Mac')
+  })
+  await check('changed, deleted or reported: it leaves every Mac', async () => {
+    eq((await gifts(M1, [mine.id, 'not-an-id', 7])).gone, [], 'still there')
+    const newer = (await (await post('/api/fire', w1, { ...W, wish: 'two slow Sundays' })).json()).wish
+    eq((await gifts(M1, [mine.id])).gone, [mine.id], 'changed')
+    await expectErr(await post('/api/fire/report', null, { key: M1, wish: newer.id }), 404, 'not_found')          // M1 never had it
+    await psql([], `update hearth.fire_macs set day = day - 1;`)
+    eq((await gifts(M1)).wishes.some((w) => w.id === newer.id), true, 'the new one comes')
+    eq((await post('/api/fire/report', null, { key: M1, wish: newer.id })).status, 200, 'report')
+    eq((await gifts(M2, [newer.id])).gone, [newer.id], 'reported')
+    const v = await (await get('/api/fire', w1)).json()
+    eq([v.held, v.wish.status, v.wish.held_why], [true, 'held', 'report'], 'its writer is told')
+    await expectErr(await post('/api/fire', w1, { ...W, wish: 'something else' }), 400, 'fire_held')
+    const tom = (await (await get('/api/fire', w2)).json()).wish.id
+    eq((await (await send('DELETE', '/api/fire', w2)).json()).wish, null, 'taken back')
+    eq((await gifts(M2, [tom])).gone, [tom], 'deleted')
+    await expectErr(await post('/api/fire/report', null, { key: M1, wish: 'nope' }), 404, 'not_found')
+  })
+  await check('the pause switch stops it all', async () => {
+    await psql([], `update hearth.flags set enabled = true where key = 'bigfire_paused';`)
+    await expectErr(await post('/api/fire', w2, W), 400, 'fire_paused')
+    eq((await gifts(macKey())).wishes, [], 'no wishes')
+    await psql([], `update hearth.flags set enabled = false where key = 'bigfire_paused';`)
+  })
+  await check('when the season ends, the 5-minute job deletes every wish', async () => {
+    await psql([], `update hearth.flags set value = '"2020-01-01T00:00:00Z"' where key = 'season_ends';`)
+    await expectErr(await post('/api/fire', w2, W), 400, 'fire_closed')
+    eq((await fetch(`${API}/cdn-cgi/handler/scheduled`)).status, 200, 'job'); await new Promise((r) => setTimeout(r, 1200))
+    eq((await psql([], `select (select count(*) from hearth.bigfire_wishes) + (select count(*) from hearth.fire_macs);`)).out.trim(), '0', 'left')
+    await psql([], `update hearth.flags set value = '"2027-01-15T00:00:00Z"' where key = 'season_ends';`)
   })
 } finally {
   worker.kill('SIGTERM')

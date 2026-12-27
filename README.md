@@ -115,14 +115,26 @@ To remove it, quit Hearth and delete `Hearth.app`.
 
 </details>
 
-## What's live, and what isn't
+## What's live
 
 | | |
 | --- | --- |
 | ✅ **Secret Santa circles** | Live on the website and in the Mac app: wishes, the draw, late joiners, notes and the reveal |
-| ✅ **The Mac app** | Version 1.7: fireplace, tree, cat, snow, snowmen, decorations and gifts |
-| 🧪 **Gifts from strangers** | Samples for now. Most gifts Santa drops while you sleep carry a wish from one of 10 made-up people, and those cards say "Sample postcard" |
-| 🔜 **The Big Fire** | Not built yet. It will be one public pool where strangers swap wishes, and will replace the sample cards |
+| ✅ **The Mac app** | Version 1.8: fireplace, tree, cat, snow, snowmen, decorations and gifts |
+| ✅ **The Big Fire** | Leave one wish on the [website](https://santa.hearth-christmas.workers.dev/fire), and it turns up under strangers' trees |
+
+### The Big Fire
+
+You leave one wish with a first name and a city. Santa's sleigh carries it to strangers' Macs, and brings you theirs, up to
+two a day. When no wishes are waiting, Santa leaves a note of his own.
+
+- **Strangers stay strangers.** A card shows a first name, a place, the wish and a short note. Links, handles, emails and
+  phone numbers are blocked.
+- **Nothing is shown unchecked.** Every wish passes a word filter and an AI safety check first. If the AI can't answer, the
+  wish waits.
+- **One report hides a wish** from everybody until a person has looked at it.
+- **You can change or delete your wish** at any time. It's for people aged 16 and over.
+- **Don't want strangers' wishes?** Turn them off in the menu bar: **The Big Fire → Bring Me Strangers' Wishes**.
 
 <p align="center">
   <img src="docs/card-sender.png" width="460" alt="A sample gift card styled as a postcard, with a wish, a first name and a city">
@@ -130,10 +142,12 @@ To remove it, quit Hearth and delete `Hearth.app`.
 
 ## Privacy
 
-- Only your Secret Santa sees your wish, your likes and dislikes, and any links you add.
+- In a circle, only your Secret Santa sees your wish, your likes and dislikes, and any links you add.
 - The organizer sees who joined and whether each person has written a wish. They can't read it.
 - Your email address stays hidden from everyone in your circle.
-- Hearth stores what it needs to run the exchange, and I delete all of it on 15 January 2027.
+- Strangers see your Big Fire wish only if you leave one, and only the name, place, wish and note you typed.
+- To fetch strangers' wishes, the Mac app checks in with Hearth's server every few hours, using a random key with no name on it.
+- Hearth stores what it needs to run the exchange and the Big Fire, and I delete all of it on 15 January 2027.
 - As with any hosted service, whoever runs the database could open it. The [privacy page](https://santa.hearth-christmas.workers.dev/privacy)
   covers this in plain words.
 

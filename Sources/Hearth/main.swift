@@ -20,6 +20,10 @@ MainActor.assumeIsolated {
         SantaTest.run(code: args[i + 1])
         exit(0)
     }
+    if let i = args.firstIndex(of: "--firetest"), i + 1 < args.count {
+        FireTest.run(sessions: args[i + 1])
+        exit(0)
+    }
     if args.contains("--cardtest") {
         // Hearth --cardtest: the Secret Santa cards on their own (writing a note, every card builds)
         MainActor.assumeIsolated { CardTest.run() }

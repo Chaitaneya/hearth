@@ -39,7 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                        icon: nil, near: self.cat.panel.frame, level: self.level(+2))
         }
         cat.onRampage = { [unowned self] in self.catRampage() }
-        tree.onOpen = { [unowned self] gift, frame in
+        tree.onOpen = { [unowned self] wrapped, frame in
+            let gift = BigFire.shared.asItIsNow(wrapped)
             if let m = gift.mission {
                 if let id = m.noteID { self.openNote(id: id, near: frame) }
                 else if m.isReveal { self.openReveal(circle: m.circle, near: frame) }
@@ -63,6 +64,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         observeSystem()
 
         setupSecretSanta()
+        BigFire.shared.start()
         sleepWatcher = SleepWatcher { [weak self] secs in self?.santaVisit(slept: secs) }
         scheduleReturn()
 
@@ -138,6 +140,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func santaVisit(slept: Double, forceRarity: Rarity? = nil) {
         guard !store.hidden else { return }
+        BigFire.shared.beforeSleigh { [weak self] in self?.flySleigh(slept: slept, forceRarity: forceRarity) }
+    }
+
+    /// Tests only: open a gift under the tree as if it were clicked.
+    func openForTest(_ id: UUID) -> Bool { tree.open(gift: id) }
+
+    private func flySleigh(slept: Double, forceRarity: Rarity?) {
+        guard !store.hidden else { return }
         let count = slept >= 5 * 3600 ? 2 : 1
         var gifts: [Gift] = []
         var used = Set(store.gifts.map(\.slot))
@@ -147,10 +157,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let roll = Double.random(in: 0..<1)
             let legendary = slept >= 6 * 3600 ? 0.12 : 0.04
             let rarity: Rarity = forceRarity ?? (roll < legendary ? .legendary : (roll < legendary + 0.18 ? .rare : .common))
-            // Gifts come from real people; legendary ones and the welcome gift are Santa's own letters.
+            // Strangers' wishes from the Big Fire, or Santa's own note if none are waiting. Legendary ones and the welcome
+            // gift are always his.
             let fromSanta = rarity == .legendary || forceRarity != nil
             gifts.append(Gift(seed: UInt64.random(in: 1...UInt64.max), rarity: rarity, arrived: Date(), slot: slot,
-                              sleptSeconds: slept, sender: fromSanta ? nil : GiftPool.next()))
+                              sleptSeconds: slept, sender: fromSanta ? nil : BigFire.shared.next()))
         }
         SantaFlyover.fly(over: tree.panel, drops: gifts.count) { [weak self] k in
             guard let self, k < gifts.count else { return }
@@ -168,7 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             observers.append(nc.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.setPaused(paused)
-                    if !paused { SecretSanta.shared.sync() }          // woke or unlocked: check for missions
+                    if !paused { SecretSanta.shared.sync(); BigFire.shared.look() }          // woke or unlocked: check for missions and wishes
                 }
             })
         }
@@ -417,6 +428,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(item)
     }
 
+    private func addBigFireMenu(_ menu: NSMenu) {
+        let item = NSMenuItem(title: "The Big Fire", action: nil, keyEquivalent: "")
+        let sm = NSMenu()
+        let n = BigFire.shared.waiting.count
+        let info = NSMenuItem(title: !BigFire.shared.isOn ? "Only Santa’s own notes come by sleigh"
+                              : n == 0 ? "No strangers’ wishes waiting for the sleigh"
+                              : "\(n) wish\(n == 1 ? "" : "es") from strangers waiting for the sleigh", action: nil, keyEquivalent: "")
+        info.isEnabled = false
+        sm.addItem(info)
+        sm.addItem(.separator())
+        add(sm, "Leave Your Own Wish…", #selector(openFirePage), key: "")
+        add(sm, "Bring Me Strangers’ Wishes", #selector(toggleStrangers), key: "", on: BigFire.shared.isOn)
+        item.submenu = sm
+        menu.addItem(item)
+    }
+    @objc private func openFirePage() { NSWorkspace.shared.open(SecretSanta.base.appendingPathComponent("fire")) }
+    @objc private func toggleStrangers() { BigFire.shared.turn(on: !BigFire.shared.isOn) }
+
     @objc private func openConnectPage() { NSWorkspace.shared.open(SecretSanta.base.appendingPathComponent("connect")) }
     @objc private func openMissionPage() { NSWorkspace.shared.open(SecretSanta.base.appendingPathComponent("mission")) }
     @objc private func syncNow() { SecretSanta.shared.sync(force: true) }
@@ -601,6 +630,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(stats)
         menu.addItem(.separator())
         addSecretSantaMenu(menu)
+        addBigFireMenu(menu)
         menu.addItem(.separator())
         add(menu, "Send Santa Now", #selector(sendSanta), key: "s")
         add(menu, "Call the Cat", #selector(callCat), key: "c")

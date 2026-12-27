@@ -7,6 +7,7 @@ import { rpc } from './db'
 import { connectFinish, connectStart, deviceDisconnect, deviceOpen, deviceSync, myDevices, revokeDevice } from './devices'
 import { config, type Config, type Env } from './env'
 import { deviceMute, deviceNote, deviceReady, giftReady, muteNotes, reportNote, sendNote } from './notes'
+import { fireDelete, fireDue, fireGifts, fireMe, fireReport, fireSave } from './fire'
 import { fail, HttpError, json, readJson } from './http'
 
 type Handler = (req: Request, cfg: Config, ...params: string[]) => Promise<Response>
@@ -43,6 +44,11 @@ const routes: [method: string, path: string, handler: Handler][] = [
   ['POST', '/api/device/note', deviceNote],
   ['POST', '/api/device/ready', deviceReady],
   ['POST', '/api/device/mute', deviceMute],
+  ['GET', '/api/fire', fireMe],
+  ['POST', '/api/fire', fireSave],
+  ['DELETE', '/api/fire', fireDelete],
+  ['POST', '/api/fire/gifts', fireGifts],
+  ['POST', '/api/fire/report', fireReport],
 ]
 const table = routes.map(([method, path, handler]) => ({
   method,
@@ -91,6 +97,7 @@ export default {
   /**
    * Every 5 minutes (wrangler.toml): draw the circles whose draw time has come, and reveal the ones whose exchange
    * has. Both run in the database, so this costs the Worker almost nothing. It also keeps the free database awake.
+   * The Big Fire: ask the AI about wishes still waiting for it, and delete them all when the season ends.
    */
   async scheduled(_event, env, ctx) {
     const cfg = config(env)
@@ -102,6 +109,7 @@ export default {
       rpc<{ revealed: number }>(cfg, 'api_reveal_due')
         .then((r) => { if (r.revealed) console.log('reveal day', r) })
         .catch((e) => console.error('reveal day failed', e)),
+      fireDue(cfg).catch((e) => console.error('big fire failed', e)),
     ]))
   },
 } satisfies ExportedHandler<Env>

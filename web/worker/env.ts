@@ -7,12 +7,18 @@ export interface Env {
   /** Only for projects still on the legacy shared JWT secret (HS256). New projects use signing keys (JWKS). */
   SUPABASE_JWT_SECRET?: string
   TURNSTILE_SECRET?: string
+  /** Workers AI (free allowance): the safety check on Big Fire wishes. */
+  AI?: Ai
+  /** Tests only: a stand-in for the AI check. Never set in production. */
+  GUARD_URL?: string
 }
 
 export interface Config {
   supabaseUrl: string
   secretKey: string
   jwtSecret?: string
+  ai?: Ai
+  guardUrl?: string
 }
 
 /** Returns null until the free accounts are set up, so the API can say so instead of crashing. */
@@ -22,5 +28,7 @@ export function config(env: Env): Config | null {
     supabaseUrl: env.SUPABASE_URL.replace(/\/+$/, ''),
     secretKey: env.SUPABASE_SECRET_KEY,
     jwtSecret: env.SUPABASE_JWT_SECRET || undefined,
+    ai: env.AI,
+    guardUrl: env.GUARD_URL || undefined,
   }
 }
